@@ -12,7 +12,7 @@ export interface MonitorScreenRect {
 
 export interface NoirSceneCallbacks {
   onInteract: (
-    target: 'computer' | 'corkboard' | 'cabinet' | 'museum' | 'notebook' | 'postit',
+    target: 'computer' | 'corkboard' | 'cabinet' | 'museum' | 'notebook' | 'postit' | 'folder',
   ) => void;
   onHoverLabel?: (label: string | null) => void;
   onKeyTyped?: () => void;
@@ -529,6 +529,37 @@ export class NoirOfficeScene {
 
     this.tagInteractable(nb, 'notebook', 'Libreta del Detective · Abrir misión actual');
     this.scene.add(nb);
+
+    // 3D Manila Case Folder ("Expediente de Casos") beside the notebook for diegetic level navigation
+    const folder = new THREE.Group();
+    folder.position.set(-1.18, 1.03, -0.02);
+    folder.rotation.y = -0.14;
+
+    const manilaMat = new THREE.MeshStandardMaterial({ color: 0xc9a66b, roughness: 0.85 });
+    const folderBase = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.022, 0.34), manilaMat);
+    folderBase.castShadow = true;
+    folder.add(folderBase);
+
+    const folderPaper = new THREE.Mesh(
+      new THREE.BoxGeometry(0.37, 0.018, 0.3),
+      new THREE.MeshStandardMaterial({ color: 0xf7f1e3, roughness: 0.9 }),
+    );
+    folderPaper.position.set(0.01, 0.014, 0);
+    folder.add(folderPaper);
+
+    // Colored chapter divider tabs sticking out of the folder
+    const tabColors = [0x4ee1a0, 0xf6c453, 0x7dd3fc, 0xf4a261, 0xe63946, 0xc084fc];
+    tabColors.forEach((col, i) => {
+      const tab = new THREE.Mesh(
+        new THREE.BoxGeometry(0.055, 0.016, 0.04),
+        new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.18 }),
+      );
+      tab.position.set(-0.14 + i * 0.058, 0.016, -0.18);
+      folder.add(tab);
+    });
+
+    this.tagInteractable(folder, 'folder', 'Expediente de Casos · Elegir capítulo o nivel');
+    this.scene.add(folder);
   }
 
   /** 3 colorful low-poly Post-it hint notes stuck along the right bezel of the CRT monitor. */
@@ -964,7 +995,7 @@ export class NoirOfficeScene {
 
   private tagInteractable(
     root: THREE.Object3D,
-    target: 'computer' | 'corkboard' | 'cabinet' | 'museum' | 'notebook' | 'postit',
+    target: 'computer' | 'corkboard' | 'cabinet' | 'museum' | 'notebook' | 'postit' | 'folder',
     label: string,
   ): void {
     root.traverse((obj) => {
@@ -1021,8 +1052,9 @@ export class NoirOfficeScene {
         | 'cabinet'
         | 'museum'
         | 'notebook'
-        | 'postit';
-      if (target === 'notebook' || target === 'postit') {
+        | 'postit'
+        | 'folder';
+      if (target === 'notebook' || target === 'postit' || target === 'folder') {
         this.focusCamera('computer');
       } else {
         this.focusCamera(target);

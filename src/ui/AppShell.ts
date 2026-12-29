@@ -71,7 +71,6 @@ export class AppShell {
   private editor!: SqlEditorPanel;
   private callbacks: AppShellCallbacks;
 
-  private levelStripEl!: HTMLElement;
   private progressPillEl!: HTMLElement;
   private storyMountEl!: HTMLElement;
   private feedbackEl!: HTMLElement;
@@ -107,7 +106,7 @@ export class AppShell {
             </div>
           </div>
           <div class="topbar-actions">
-            <span class="progress-pill" id="progress-pill">0 / ${this.levels.length}</span>
+            <button class="progress-pill" id="progress-pill" type="button" title="Abrir Expediente de Casos (Cap. 0–6)" style="cursor:pointer;">📂 0 / ${this.levels.length}</button>
             <button class="btn btn-amber" id="btn-notebook" type="button" aria-pressed="true">📓 Libreta</button>
             <button class="btn" id="btn-toggle-3d" type="button">Oficina 3D</button>
             <button class="btn btn-primary" id="btn-mastery" type="button">Dominio / Examen</button>
@@ -118,8 +117,6 @@ export class AppShell {
             <button class="btn" id="btn-acerca" type="button">Acerca de</button>
           </div>
         </header>
-
-        <nav class="level-strip" id="level-strip" aria-label="Niveles del caso"></nav>
 
         <main class="workspace">
           <section class="panel notebook-panel" id="story-mount" aria-label="Libreta del detective"></section>
@@ -168,7 +165,6 @@ export class AppShell {
       </div>
     `;
 
-    this.levelStripEl = this.root.querySelector('#level-strip')!;
     this.progressPillEl = this.root.querySelector('#progress-pill')!;
     this.storyMountEl = this.root.querySelector('#story-mount')!;
     this.feedbackEl = this.root.querySelector('#feedback-banner')!;
@@ -184,6 +180,7 @@ export class AppShell {
     this.root.querySelector('#btn-run-sql')!.addEventListener('click', () => this.handleRunSql());
     this.root.querySelector('#btn-reset-db')!.addEventListener('click', () => this.resetCurrentDb());
     this.nextBtnEl.addEventListener('click', () => this.goToNextLevel());
+    this.progressPillEl.addEventListener('click', () => this.openCaseFolder());
 
     this.root.querySelector('#btn-mastery')!.addEventListener('click', () => this.openMastery());
     this.root.querySelector('#btn-archivero')!.addEventListener('click', () => this.openArchivero());
@@ -521,29 +518,17 @@ export class AppShell {
   }
 
   private updateProgressPill(): void {
-    this.progressPillEl.textContent = `${this.progress.completedLevels.length} / ${this.levels.length} resueltos`;
+    this.progressPillEl.textContent = `📂 ${this.progress.completedLevels.length} / ${this.levels.length} resueltos`;
   }
 
   private renderLevelStrip(): void {
-    this.levelStripEl.innerHTML = this.levels
-      .map((lvl) => {
-        const active = lvl.id === this.progress.currentLevelId ? 'active' : '';
-        const done = this.progress.completedLevels.includes(lvl.id) ? 'done' : '';
-        const check = done ? '✓ ' : '';
-        return `<button type="button" class="level-chip ${active} ${done}" data-lvl="${lvl.id}">${check}${lvl.code} · ${escapeHtml(lvl.concept)}</button>`;
-      })
-      .join('');
-
-    this.levelStripEl.querySelectorAll<HTMLButtonElement>('.level-chip').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        if (btn.dataset.lvl) this.loadLevel(btn.dataset.lvl);
-      });
-    });
+    // Replaced by the diegetic 3D Case Folder & notebook page navigation
   }
 
   private renderStoryPanel(level: LevelDefinition): void {
     const hintsShown = this.progress.unlockedHints[level.id] ?? 0;
     const isCompleted = this.progress.completedLevels.includes(level.id);
+    const curIdx = this.levels.findIndex((l) => l.id === level.id);
 
     const accusationHtml =
       level.kind === 'accusation' && level.accusation
@@ -567,6 +552,12 @@ export class AppShell {
         : '<span style="font-size:0.8rem; color:var(--text-muted);">Has desbloqueado las 3 pistas de este nivel.</span>';
 
     this.storyMountEl.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:4px; border-bottom:1px dashed rgba(74,53,32,0.35); padding-bottom:6px;">
+        <button type="button" class="btn" id="nb-prev" style="padding:4px 8px; font-size:0.75rem;" ${curIdx <= 0 ? 'disabled' : ''}>← Ant.</button>
+        <button type="button" class="btn btn-amber" id="nb-folder" style="padding:4px 8px; font-size:0.75rem;">📂 Expediente (${curIdx + 1}/${this.levels.length})</button>
+        <button type="button" class="btn" id="nb-next" style="padding:4px 8px; font-size:0.75rem;" ${curIdx >= this.levels.length - 1 ? 'disabled' : ''}>Sig. →</button>
+      </div>
+
       <div class="level-header">
         <div>
           <span class="level-tag">Capítulo ${level.chapter} · ${escapeHtml(level.code)} · ${escapeHtml(level.concept)}</span>
@@ -604,6 +595,16 @@ export class AppShell {
         ${hintsListHtml}
       </div>
     `;
+
+    this.storyMountEl.querySelector('#nb-prev')?.addEventListener('click', () => {
+      if (curIdx > 0) this.loadLevel(this.levels[curIdx - 1].id);
+    });
+    this.storyMountEl.querySelector('#nb-next')?.addEventListener('click', () => {
+      if (curIdx < this.levels.length - 1) this.loadLevel(this.levels[curIdx + 1].id);
+    });
+    this.storyMountEl.querySelector('#nb-folder')?.addEventListener('click', () => {
+      this.openCaseFolder();
+    });
 
     const unlockHintBtn = this.storyMountEl.querySelector('#btn-unlock-hint');
     if (unlockHintBtn) {
@@ -736,6 +737,57 @@ export class AppShell {
   private clearFeedback(): void {
     this.feedbackEl.className = 'feedback-banner';
     this.feedbackEl.textContent = '';
+  }
+
+  public openCaseFolder(): void {
+    const chapterTitles: Record<number, string> = {
+      0: 'Nivel 0 — Fundamentos de bases de datos',
+      1: 'Capítulo 1 — El Jaguar de Jade (y puentes P1–P5)',
+      2: 'Capítulo 2 — El expediente (DML y transacciones)',
+      3: 'Capítulo 3 — El archivo nuevo (diseño y CTE)',
+      4: 'Capítulo 4 — El sistema lento (rendimiento y código reutilizable)',
+      5: 'Capítulo 5 — La fortaleza (seguridad, auditoría y BI)',
+      6: 'Capítulo 6 — Maestría (ventanas, correlacionadas y recursividad)',
+    };
+
+    this.modalTitleEl.textContent = `Expediente de Casos (${this.progress.completedLevels.length} / ${this.levels.length} resueltos)`;
+    const chapters = Array.from(new Set(this.levels.map((l) => l.chapter))).sort((a, b) => a - b);
+
+    const sectionsHtml = chapters
+      .map((ch) => {
+        const chLevels = this.levels.filter((l) => l.chapter === ch);
+        const doneCount = chLevels.filter((l) => this.progress.completedLevels.includes(l.id)).length;
+        const chips = chLevels
+          .map((lvl) => {
+            const active = lvl.id === this.progress.currentLevelId ? 'active' : '';
+            const done = this.progress.completedLevels.includes(lvl.id) ? 'done' : '';
+            const check = done ? '✓ ' : '';
+            return `<button type="button" class="level-chip ${active} ${done}" data-folder-lvl="${lvl.id}">${check}${lvl.code} · ${escapeHtml(lvl.concept)}</button>`;
+          })
+          .join('');
+        return `
+          <div class="schema-card" style="margin-bottom:10px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+              <h3 style="margin:0;">${escapeHtml(chapterTitles[ch] ?? `Capítulo ${ch}`)}</h3>
+              <span style="font-size:0.78rem; color:var(--amber);">${doneCount}/${chLevels.length}</span>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:6px;">${chips}</div>
+          </div>
+        `;
+      })
+      .join('');
+
+    this.modalBodyEl.innerHTML = sectionsHtml;
+    this.modalBodyEl.querySelectorAll<HTMLButtonElement>('[data-folder-lvl]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.folderLvl) {
+          this.loadLevel(btn.dataset.folderLvl);
+          this.closeModal();
+          this.setOfficeView(false);
+        }
+      });
+    });
+    this.modalBackdropEl.classList.add('open');
   }
 
   public openMastery(): void {

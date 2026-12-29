@@ -71,6 +71,8 @@ async function bootstrap(): Promise<void> {
           shell.toggleNotebook(true);
         } else if (target === 'postit') {
           shell.revealNextHint();
+        } else if (target === 'folder') {
+          shell.openCaseFolder();
         } else if (target === 'corkboard') {
           shell.openTablero();
         } else if (target === 'cabinet') {
