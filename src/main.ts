@@ -1,12 +1,72 @@
 import './ui/styles.css';
 import { CHAPTER_1_LEVELS } from './game/levels/chapter1';
+import { NoirAudio } from './scene/audio';
+import { NoirOfficeScene } from './scene/NoirOfficeScene';
 import { AppShell } from './ui/AppShell';
 
 async function bootstrap(): Promise<void> {
   const root = document.getElementById('app');
-  if (!root) return;
-  const shell = new AppShell(root, CHAPTER_1_LEVELS);
+  const sceneHost = document.getElementById('scene-canvas-host');
+  if (!root || !sceneHost) return;
+
+  let scene3d: NoirOfficeScene | null = null;
+  let audio: NoirAudio | null = null;
+
+  const shell = new AppShell(root, CHAPTER_1_LEVELS, {
+    onLevelChanged: (level) => {
+      scene3d?.highlightRoom(level.evidence.roomId);
+    },
+    onEvidenceUnlocked: (_level, totalCompleted) => {
+      scene3d?.setEvidenceCount(totalCompleted);
+      audio?.playSuccessChime();
+    },
+    onFocusCamera: (focus) => {
+      scene3d?.focusCamera(focus);
+    },
+    onMuteChanged: (muted) => {
+      audio?.setMuted(muted);
+    },
+    onReducedMotionChanged: (reduced) => {
+      scene3d?.setReducedMotion(reduced);
+    },
+  });
+
   await shell.mount();
+
+  const progress = shell.getProgress();
+  audio = new NoirAudio(progress.muted);
+  window.addEventListener(
+    'pointerdown',
+    () => {
+      audio?.startRainOnGesture();
+    },
+    { once: true },
+  );
+
+  scene3d = new NoirOfficeScene(
+    sceneHost,
+    {
+      onInteract: (target) => {
+        if (target === 'computer') {
+          shell.setOfficeView(false);
+        } else if (target === 'corkboard') {
+          shell.openTablero();
+        } else if (target === 'cabinet') {
+          shell.openArchivero();
+        } else if (target === 'museum') {
+          scene3d?.focusCamera('museum');
+        }
+      },
+      onHoverLabel: (label) => {
+        shell.setHoverTip(label);
+      },
+    },
+    progress.reducedMotion,
+  );
+
+  scene3d.init();
+  scene3d.setEvidenceCount(progress.completedLevels.length);
+  scene3d.highlightRoom(shell.getCurrentLevel().evidence.roomId);
 }
 
 void bootstrap();

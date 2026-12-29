@@ -53,8 +53,11 @@ const GLOSSARY = [
 
 export interface AppShellCallbacks {
   onLevelChanged?: (level: LevelDefinition) => void;
-  onEvidenceUnlocked?: (level: LevelDefinition) => void;
+  onEvidenceUnlocked?: (level: LevelDefinition, totalCompleted: number) => void;
   onOpenModal?: (modal: 'archivero' | 'tablero' | 'acerca' | 'epilogo' | null) => void;
+  onFocusCamera?: (focus: 'overview' | 'computer' | 'corkboard' | 'cabinet' | 'museum') => void;
+  onMuteChanged?: (muted: boolean) => void;
+  onReducedMotionChanged?: (reduced: boolean) => void;
 }
 
 export class AppShell {
@@ -92,7 +95,7 @@ export class AppShell {
     this.refEngine = await createSqlEngine({ mode: 'readonly' });
 
     this.root.innerHTML = `
-      <div class="app-shell">
+      <div class="app-shell" id="app-shell-root">
         <header class="topbar">
           <div class="brand">
             <div class="brand-badge" aria-hidden="true">SQL</div>
@@ -103,8 +106,11 @@ export class AppShell {
           </div>
           <div class="topbar-actions">
             <span class="progress-pill" id="progress-pill">0 / ${this.levels.length}</span>
+            <button class="btn btn-amber" id="btn-toggle-3d" type="button">Oficina 3D</button>
             <button class="btn" id="btn-archivero" type="button">Archivero</button>
             <button class="btn" id="btn-tablero" type="button">Tablero</button>
+            <button class="btn" id="btn-mute" type="button" aria-pressed="${this.progress.muted}">${this.progress.muted ? '🔇 Silencio' : '🔊 Sonido'}</button>
+            <button class="btn" id="btn-motion" type="button" aria-pressed="${this.progress.reducedMotion}">${this.progress.reducedMotion ? '⏸ Sin mov.' : '🎞 Movimiento'}</button>
             <button class="btn" id="btn-acerca" type="button">Acerca de</button>
           </div>
         </header>
@@ -131,6 +137,15 @@ export class AppShell {
             </div>
           </section>
         </main>
+      </div>
+
+      <div class="scene-hover-tip" id="scene-hover-tip" aria-live="polite"></div>
+      <div class="scene-hud-bar" id="scene-hud-bar" style="display:none;" aria-label="Controles de cámara 3D">
+        <button class="btn" data-cam="overview" type="button">Vista general</button>
+        <button class="btn btn-primary" data-cam="computer" type="button">Computadora (SQL)</button>
+        <button class="btn" data-cam="corkboard" type="button">Tablero</button>
+        <button class="btn" data-cam="cabinet" type="button">Archivero</button>
+        <button class="btn" data-cam="museum" type="button">Maqueta Museo</button>
       </div>
 
       <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title">
@@ -169,7 +184,69 @@ export class AppShell {
       if (e.target === this.modalBackdropEl) this.closeModal();
     });
 
+    const toggle3dBtn = this.root.querySelector('#btn-toggle-3d') as HTMLButtonElement;
+    toggle3dBtn.addEventListener('click', () => {
+      const shellEl = this.root.querySelector('#app-shell-root')!;
+      const isOffice = !shellEl.classList.contains('office-view');
+      this.setOfficeView(isOffice);
+    });
+
+    const muteBtn = this.root.querySelector('#btn-mute') as HTMLButtonElement;
+    muteBtn.addEventListener('click', () => {
+      this.progress.muted = !this.progress.muted;
+      saveProgress(this.progress);
+      muteBtn.setAttribute('aria-pressed', String(this.progress.muted));
+      muteBtn.textContent = this.progress.muted ? '🔇 Silencio' : '🔊 Sonido';
+      this.callbacks.onMuteChanged?.(this.progress.muted);
+    });
+
+    const motionBtn = this.root.querySelector('#btn-motion') as HTMLButtonElement;
+    motionBtn.addEventListener('click', () => {
+      this.progress.reducedMotion = !this.progress.reducedMotion;
+      saveProgress(this.progress);
+      motionBtn.setAttribute('aria-pressed', String(this.progress.reducedMotion));
+      motionBtn.textContent = this.progress.reducedMotion ? '⏸ Sin mov.' : '🎞 Movimiento';
+      this.callbacks.onReducedMotionChanged?.(this.progress.reducedMotion);
+    });
+
+    this.root.querySelectorAll<HTMLButtonElement>('#scene-hud-bar [data-cam]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const cam = btn.dataset.cam as 'overview' | 'computer' | 'corkboard' | 'cabinet' | 'museum';
+        this.callbacks.onFocusCamera?.(cam);
+        if (cam === 'computer') this.setOfficeView(false);
+        if (cam === 'corkboard') this.openTablero();
+        if (cam === 'cabinet') this.openArchivero();
+      });
+    });
+
     this.loadLevel(this.progress.currentLevelId);
+  }
+
+  public getProgress(): PlayerProgress {
+    return this.progress;
+  }
+
+  public setOfficeView(officeMode: boolean): void {
+    const shellEl = this.root.querySelector('#app-shell-root');
+    const hudBar = this.root.querySelector('#scene-hud-bar') as HTMLElement | null;
+    const toggleBtn = this.root.querySelector('#btn-toggle-3d') as HTMLButtonElement | null;
+    if (!shellEl || !hudBar || !toggleBtn) return;
+
+    shellEl.classList.toggle('office-view', officeMode);
+    hudBar.style.display = officeMode ? 'flex' : 'none';
+    toggleBtn.textContent = officeMode ? 'Volver al Editor SQL' : 'Oficina 3D';
+    this.callbacks.onFocusCamera?.(officeMode ? 'overview' : 'computer');
+  }
+
+  public setHoverTip(label: string | null): void {
+    const tip = this.root.querySelector('#scene-hover-tip');
+    if (!tip) return;
+    if (label) {
+      tip.textContent = label;
+      tip.classList.add('visible');
+    } else {
+      tip.classList.remove('visible');
+    }
   }
 
   public getCurrentLevel(): LevelDefinition {
@@ -282,7 +359,7 @@ export class AppShell {
     this.renderLevelStrip();
     this.updateProgressPill();
     if (isNew) {
-      this.callbacks.onEvidenceUnlocked?.(level);
+      this.callbacks.onEvidenceUnlocked?.(level, this.progress.completedLevels.length);
     }
   }
 
