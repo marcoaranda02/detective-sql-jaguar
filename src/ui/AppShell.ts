@@ -1,0 +1,576 @@
+import { createSqlEngine, type SqlEngine } from '../db/engine';
+import { MySqlCompatError, type QueryResult } from '../db/mysql';
+import { CHAPTER_1_EPILOGUE, CHAPTER_1_LEVELS } from '../game/levels/chapter1';
+import { loadProgress, resetProgress, saveProgress, todayIsoDate } from '../game/storage';
+import type { LevelDefinition, PlayerProgress } from '../game/types';
+import { validateLevelExecution } from '../game/validator';
+import { SqlEditorPanel } from './EditorPanel';
+
+const SUSPECT_NAMES = [
+  'Ana Robles',
+  'Bruno Salas',
+  'Carla Ibarra',
+  'Diego Montes',
+  'Elena Cruz',
+  'Fabián Ortega',
+  'Gloria Peña',
+  'Hugo Lara',
+];
+
+const SCHEMA_DOCS = [
+  {
+    table: 'empleados',
+    cols: ['id (PK)', 'nombre', 'puesto', 'salario', 'estatura_cm'],
+  },
+  {
+    table: 'salas',
+    cols: ['id (PK)', 'nombre', 'piso'],
+  },
+  {
+    table: 'accesos',
+    cols: ['id (PK)', 'empleado_id', 'sala_id', 'fecha_hora'],
+  },
+  {
+    table: 'llamadas',
+    cols: ['id (PK)', 'origen_id', 'destino_id', 'fecha_hora', 'duracion_seg'],
+  },
+  {
+    table: 'depositos',
+    cols: ['id (PK)', 'empleado_id', 'fecha', 'monto', 'concepto'],
+  },
+];
+
+const GLOSSARY = [
+  ['SELECT ... FROM ...', 'Elige qué columnas leer y de qué tabla.'],
+  ['WHERE', 'Filtra filas que cumplen una condición.'],
+  ['AND / OR / BETWEEN', 'Combina condiciones o filtra rangos inclusivos.'],
+  ['JOIN ... ON ...', 'Une filas de dos tablas usando claves relacionadas.'],
+  ['ORDER BY', 'Ordena el resultado ascendente (ASC) o descendente (DESC).'],
+  ['GROUP BY / HAVING', 'Agrupa filas para sumar/contar y filtra grupos agregados.'],
+  ['IN (SELECT ...)', 'Filtra usando los valores devueltos por una subconsulta.'],
+  ['SHOW TABLES / DESCRIBE', 'Inspecciona las tablas y columnas disponibles (sintaxis MySQL).'],
+];
+
+export interface AppShellCallbacks {
+  onLevelChanged?: (level: LevelDefinition) => void;
+  onEvidenceUnlocked?: (level: LevelDefinition) => void;
+  onOpenModal?: (modal: 'archivero' | 'tablero' | 'acerca' | 'epilogo' | null) => void;
+}
+
+export class AppShell {
+  private root: HTMLElement;
+  private levels: LevelDefinition[];
+  private progress: PlayerProgress;
+  private playerEngine!: SqlEngine;
+  private refEngine!: SqlEngine;
+  private editor!: SqlEditorPanel;
+  private callbacks: AppShellCallbacks;
+
+  private levelStripEl!: HTMLElement;
+  private progressPillEl!: HTMLElement;
+  private storyMountEl!: HTMLElement;
+  private feedbackEl!: HTMLElement;
+  private resultsEl!: HTMLElement;
+  private nextBtnEl!: HTMLButtonElement;
+  private modalBackdropEl!: HTMLElement;
+  private modalTitleEl!: HTMLElement;
+  private modalBodyEl!: HTMLElement;
+
+  constructor(root: HTMLElement, levels: LevelDefinition[] = CHAPTER_1_LEVELS, callbacks: AppShellCallbacks = {}) {
+    this.root = root;
+    this.levels = levels;
+    this.progress = loadProgress();
+    this.callbacks = callbacks;
+
+    if (!this.levels.some((l) => l.id === this.progress.currentLevelId)) {
+      this.progress.currentLevelId = this.levels[0].id;
+    }
+  }
+
+  public async mount(): Promise<void> {
+    this.playerEngine = await createSqlEngine({ mode: 'readonly' });
+    this.refEngine = await createSqlEngine({ mode: 'readonly' });
+
+    this.root.innerHTML = `
+      <div class="app-shell">
+        <header class="topbar">
+          <div class="brand">
+            <div class="brand-badge" aria-hidden="true">SQL</div>
+            <div>
+              <h1>Detective SQL: El Jaguar de Jade</h1>
+              <small>Puerto Bruma · 14 de marzo de 2026 · Sintaxis MySQL</small>
+            </div>
+          </div>
+          <div class="topbar-actions">
+            <span class="progress-pill" id="progress-pill">0 / ${this.levels.length}</span>
+            <button class="btn" id="btn-archivero" type="button">Archivero</button>
+            <button class="btn" id="btn-tablero" type="button">Tablero</button>
+            <button class="btn" id="btn-acerca" type="button">Acerca de</button>
+          </div>
+        </header>
+
+        <nav class="level-strip" id="level-strip" aria-label="Niveles del caso"></nav>
+
+        <main class="workspace">
+          <section class="panel" id="story-mount" aria-label="Misión y pistas"></section>
+
+          <section class="panel" aria-label="Terminal SQL">
+            <div class="editor-toolbar">
+              <strong style="font-size:0.9rem; color: var(--jade);">Terminal MySQL (Simulación)</strong>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button class="btn" id="btn-reset-db" type="button" title="Reiniciar base de datos del nivel">Reiniciar BD</button>
+                <button class="btn btn-primary" id="btn-run-sql" type="button">Ejecutar (Ctrl+Enter)</button>
+                <button class="btn btn-amber" id="btn-next-level" type="button" style="display:none;">Siguiente nivel →</button>
+              </div>
+            </div>
+
+            <div id="editor-host"></div>
+            <div id="feedback-banner" class="feedback-banner" role="status" aria-live="polite"></div>
+            <div id="results-wrap" class="results-wrap">
+              <div class="results-meta">Ejecuta una consulta o prueba <code>SHOW TABLES;</code> para explorar la base de datos.</div>
+            </div>
+          </section>
+        </main>
+      </div>
+
+      <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <div class="modal-card">
+          <div class="modal-head">
+            <h2 id="modal-title"></h2>
+            <button class="btn" id="btn-close-modal" type="button" aria-label="Cerrar">Cerrar</button>
+          </div>
+          <div id="modal-body"></div>
+        </div>
+      </div>
+    `;
+
+    this.levelStripEl = this.root.querySelector('#level-strip')!;
+    this.progressPillEl = this.root.querySelector('#progress-pill')!;
+    this.storyMountEl = this.root.querySelector('#story-mount')!;
+    this.feedbackEl = this.root.querySelector('#feedback-banner')!;
+    this.resultsEl = this.root.querySelector('#results-wrap')!;
+    this.nextBtnEl = this.root.querySelector('#btn-next-level') as HTMLButtonElement;
+    this.modalBackdropEl = this.root.querySelector('#modal-backdrop')!;
+    this.modalTitleEl = this.root.querySelector('#modal-title')!;
+    this.modalBodyEl = this.root.querySelector('#modal-body')!;
+
+    const editorHost = this.root.querySelector('#editor-host') as HTMLElement;
+    this.editor = new SqlEditorPanel(editorHost, () => this.handleRunSql());
+
+    this.root.querySelector('#btn-run-sql')!.addEventListener('click', () => this.handleRunSql());
+    this.root.querySelector('#btn-reset-db')!.addEventListener('click', () => this.resetCurrentDb());
+    this.nextBtnEl.addEventListener('click', () => this.goToNextLevel());
+
+    this.root.querySelector('#btn-archivero')!.addEventListener('click', () => this.openArchivero());
+    this.root.querySelector('#btn-tablero')!.addEventListener('click', () => this.openTablero());
+    this.root.querySelector('#btn-acerca')!.addEventListener('click', () => this.openAcerca());
+    this.root.querySelector('#btn-close-modal')!.addEventListener('click', () => this.closeModal());
+    this.modalBackdropEl.addEventListener('click', (e) => {
+      if (e.target === this.modalBackdropEl) this.closeModal();
+    });
+
+    this.loadLevel(this.progress.currentLevelId);
+  }
+
+  public getCurrentLevel(): LevelDefinition {
+    return this.levels.find((l) => l.id === this.progress.currentLevelId) ?? this.levels[0];
+  }
+
+  public loadLevel(levelId: string): void {
+    const level = this.levels.find((l) => l.id === levelId) ?? this.levels[0];
+    this.progress.currentLevelId = level.id;
+    saveProgress(this.progress);
+
+    this.playerEngine.reset({ prepSql: level.prepSql ?? '', mode: level.mode });
+    this.refEngine.reset({ prepSql: level.prepSql ?? '', mode: level.mode });
+
+    this.editor.setValue(level.starterSql ?? '');
+    this.clearFeedback();
+    this.resultsEl.innerHTML =
+      '<div class="results-meta">Base lista para este nivel. Escribe tu consulta y pulsa Ejecutar (Ctrl/Cmd+Enter).</div>';
+    this.nextBtnEl.style.display = this.progress.completedLevels.includes(level.id)
+      ? 'inline-block'
+      : 'none';
+
+    this.renderLevelStrip();
+    this.renderStoryPanel(level);
+    this.updateProgressPill();
+    this.callbacks.onLevelChanged?.(level);
+  }
+
+  private resetCurrentDb(): void {
+    const level = this.getCurrentLevel();
+    this.playerEngine.reset({ prepSql: level.prepSql ?? '', mode: level.mode });
+    this.showFeedback('warn', 'Base de datos reiniciada al estado inicial del nivel.');
+  }
+
+  private handleRunSql(): void {
+    const level = this.getCurrentLevel();
+    const sql = this.editor.getValue();
+
+    // If Level 10 accusation is not solved yet, allow exploratory queries but remind to accuse first
+    const needsAccusationFirst =
+      level.kind === 'accusation' && level.accusation && !this.progress.accusationSolved[level.id];
+
+    let result: QueryResult;
+    try {
+      result = this.playerEngine.execute(sql);
+    } catch (err) {
+      if (err instanceof MySqlCompatError) {
+        this.showFeedback('err', `${err.message} — Pista: ${err.hint}`);
+      } else {
+        this.showFeedback('err', String(err));
+      }
+      return;
+    }
+
+    this.renderResults(result);
+
+    // Exploratory commands (SHOW TABLES / DESCRIBE) don't fail the level
+    if (
+      result.executedStatements.length === 1 &&
+      (result.executedStatements[0] === 'SHOW' || result.executedStatements[0] === 'DESCRIBE')
+    ) {
+      this.showFeedback('warn', 'Consulta de exploración ejecutada. Ahora escribe la consulta del objetivo.');
+      return;
+    }
+
+    if (needsAccusationFirst) {
+      this.showFeedback(
+        'warn',
+        'Consulta ejecutada. Primero señala en el panel izquierdo a la autora y al cómplice antes de entregar la prueba final.',
+      );
+      return;
+    }
+
+    const outcome = validateLevelExecution(level, this.playerEngine, this.refEngine, result);
+    if (outcome.ok) {
+      this.markLevelCompleted(level);
+      this.showFeedback(
+        'ok',
+        `${outcome.feedback} Evidencia añadida al tablero: «${level.evidence.title}».`,
+      );
+      this.nextBtnEl.style.display = 'inline-block';
+      if (level.id === '10') {
+        this.openEpilogue();
+      }
+    } else {
+      this.progress.failedAttempts[level.id] = (this.progress.failedAttempts[level.id] ?? 0) + 1;
+      saveProgress(this.progress);
+      this.showFeedback('err', outcome.feedback);
+    }
+  }
+
+  private markLevelCompleted(level: LevelDefinition): void {
+    const isNew = !this.progress.completedLevels.includes(level.id);
+    if (isNew) {
+      this.progress.completedLevels.push(level.id);
+    }
+
+    // Track mastery if solved without unlocking hints
+    const hintsUsed = this.progress.unlockedHints[level.id] ?? 0;
+    if (hintsUsed === 0) {
+      const today = todayIsoDate();
+      const dates = this.progress.masteryDates[level.concept] ?? [];
+      if (!dates.includes(today)) {
+        dates.push(today);
+        this.progress.masteryDates[level.concept] = dates;
+      }
+    }
+
+    saveProgress(this.progress);
+    this.renderLevelStrip();
+    this.updateProgressPill();
+    if (isNew) {
+      this.callbacks.onEvidenceUnlocked?.(level);
+    }
+  }
+
+  private goToNextLevel(): void {
+    const idx = this.levels.findIndex((l) => l.id === this.progress.currentLevelId);
+    if (idx >= 0 && idx + 1 < this.levels.length) {
+      this.loadLevel(this.levels[idx + 1].id);
+    } else {
+      this.openEpilogue();
+    }
+  }
+
+  private updateProgressPill(): void {
+    this.progressPillEl.textContent = `${this.progress.completedLevels.length} / ${this.levels.length} resueltos`;
+  }
+
+  private renderLevelStrip(): void {
+    this.levelStripEl.innerHTML = this.levels
+      .map((lvl) => {
+        const active = lvl.id === this.progress.currentLevelId ? 'active' : '';
+        const done = this.progress.completedLevels.includes(lvl.id) ? 'done' : '';
+        const check = done ? '✓ ' : '';
+        return `<button type="button" class="level-chip ${active} ${done}" data-lvl="${lvl.id}">${check}${lvl.code} · ${escapeHtml(lvl.concept)}</button>`;
+      })
+      .join('');
+
+    this.levelStripEl.querySelectorAll<HTMLButtonElement>('.level-chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.lvl) this.loadLevel(btn.dataset.lvl);
+      });
+    });
+  }
+
+  private renderStoryPanel(level: LevelDefinition): void {
+    const hintsShown = this.progress.unlockedHints[level.id] ?? 0;
+    const isCompleted = this.progress.completedLevels.includes(level.id);
+
+    const accusationHtml =
+      level.kind === 'accusation' && level.accusation
+        ? this.buildAccusationHtml(level)
+        : '';
+
+    const tsqlHtml = level.tsqlNote
+      ? `<div class="tsql-note"><strong>En SQL Server (T-SQL):</strong> ${escapeHtml(level.tsqlNote)}</div>`
+      : '';
+
+    const hintsListHtml = level.hints
+      .slice(0, hintsShown)
+      .map(
+        (h, i) => `<div class="hint-card"><strong>Pista ${i + 1}:</strong> ${escapeHtml(h)}</div>`,
+      )
+      .join('');
+
+    const hintBtnHtml =
+      hintsShown < 3
+        ? `<button type="button" class="btn btn-amber" id="btn-unlock-hint">Mostrar pista ${hintsShown + 1} de 3</button>`
+        : '<span style="font-size:0.8rem; color:var(--text-muted);">Has desbloqueado las 3 pistas de este nivel.</span>';
+
+    this.storyMountEl.innerHTML = `
+      <div class="level-header">
+        <div>
+          <span class="level-tag">Capítulo ${level.chapter} · ${escapeHtml(level.code)} · ${escapeHtml(level.concept)}</span>
+          <h2 class="level-title">${escapeHtml(level.title)}</h2>
+        </div>
+        ${isCompleted ? '<span class="progress-pill">Completado</span>' : ''}
+      </div>
+
+      ${level.simulated ? '<span class="sim-badge">Nivel simulado (sin servidor real)</span>' : ''}
+
+      <div class="dialogue-box">${escapeHtml(level.dialogue)}</div>
+
+      <div class="objective-box">
+        <strong>Objetivo</strong>
+        <div>${escapeHtml(level.objective)}</div>
+      </div>
+
+      ${accusationHtml}
+
+      <details class="lesson-box" open>
+        <summary>Mini lección: ${escapeHtml(level.miniLesson.title)}</summary>
+        <p style="margin:8px 0 4px;">${escapeHtml(level.miniLesson.explanation)}</p>
+        <pre class="lesson-code">${escapeHtml(level.miniLesson.exampleSql)}</pre>
+        <small style="color:var(--text-muted);">${escapeHtml(level.miniLesson.exampleCaption)}</small>
+      </details>
+
+      ${tsqlHtml}
+
+      <div class="hints-area">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <strong style="font-size:0.85rem; color:var(--amber);">Pistas progresivas</strong>
+          ${hintBtnHtml}
+        </div>
+        ${hintsListHtml}
+      </div>
+    `;
+
+    const unlockHintBtn = this.storyMountEl.querySelector('#btn-unlock-hint');
+    if (unlockHintBtn) {
+      unlockHintBtn.addEventListener('click', () => {
+        this.progress.unlockedHints[level.id] = Math.min(3, (this.progress.unlockedHints[level.id] ?? 0) + 1);
+        saveProgress(this.progress);
+        this.renderStoryPanel(level);
+      });
+    }
+
+    const accuseBtn = this.storyMountEl.querySelector('#btn-submit-accusation');
+    if (accuseBtn && level.accusation) {
+      accuseBtn.addEventListener('click', () => {
+        const culpritSel = this.storyMountEl.querySelector('#sel-culprit') as HTMLSelectElement;
+        const accompliceSel = this.storyMountEl.querySelector('#sel-accomplice') as HTMLSelectElement;
+        const feedbackAcc = this.storyMountEl.querySelector('#accuse-feedback')!;
+        if (
+          culpritSel.value === level.accusation!.culpritName &&
+          accompliceSel.value === level.accusation!.accompliceName
+        ) {
+          this.progress.accusationSolved[level.id] = true;
+          saveProgress(this.progress);
+          this.renderStoryPanel(level);
+          this.showFeedback(
+            'ok',
+            '¡Acusación confirmada! Ahora escribe la consulta SQL final para entregar las pruebas al juez.',
+          );
+        } else {
+          feedbackAcc.textContent =
+            'Esa combinación no coincide con las pruebas del tablero. Revisa quién entró a la Bóveda a las 22:17 y quién llamó y estuvo en el Cuarto de cámaras.';
+        }
+      });
+    }
+  }
+
+  private buildAccusationHtml(level: LevelDefinition): string {
+    const solved = Boolean(this.progress.accusationSolved[level.id]);
+    if (solved) {
+      return `
+        <div class="accusation-box" style="border-color: var(--jade);">
+          <strong style="color:var(--jade);">✓ Acusación registrada en el tablero</strong>
+          <div style="font-size:0.86rem;">Autora: <strong>${escapeHtml(level.accusation!.culpritName)}</strong> · Cómplice: <strong>${escapeHtml(level.accusation!.accompliceName)}</strong>. Ahora ejecuta la consulta SQL que lo demuestra.</div>
+        </div>
+      `;
+    }
+    const opts = SUSPECT_NAMES.map(
+      (n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`,
+    ).join('');
+    return `
+      <div class="accusation-box">
+        <strong style="color:var(--amber);">Paso 1: Señala a los responsables</strong>
+        <div style="font-size:0.84rem;">${escapeHtml(level.accusation!.prompt)}</div>
+        <label>Autora del robo (entró a la Bóveda)
+          <select id="sel-culprit"><option value="">-- Elige un empleado --</option>${opts}</select>
+        </label>
+        <label>Cómplice (Cuarto de cámaras y llamadas)
+          <select id="sel-accomplice"><option value="">-- Elige un empleado --</option>${opts}</select>
+        </label>
+        <button type="button" class="btn btn-amber" id="btn-submit-accusation">Confirmar acusación</button>
+        <div id="accuse-feedback" style="color:var(--danger); font-size:0.82rem;"></div>
+      </div>
+    `;
+  }
+
+  private renderResults(res: QueryResult): void {
+    if (res.columns.length === 0) {
+      this.resultsEl.innerHTML = `<div class="results-meta">${escapeHtml(res.notice ?? 'Instrucción ejecutada sin filas devueltas.')}</div>`;
+      return;
+    }
+
+    const head = res.columns.map((c) => `<th>${escapeHtml(c)}</th>`).join('');
+    const rowsHtml = res.rows
+      .map(
+        (row) =>
+          `<tr>${row
+            .map((cell) =>
+              cell === null
+                ? '<td><span class="null-val">NULL</span></td>'
+                : `<td>${escapeHtml(String(cell))}</td>`,
+            )
+            .join('')}</tr>`,
+      )
+      .join('');
+
+    const truncNote = res.truncated ? ` (mostrando las primeras 200 de ${res.totalRows})` : '';
+    this.resultsEl.innerHTML = `
+      <div class="results-meta">Resultado: ${res.totalRows} fila(s)${truncNote}</div>
+      <table class="sql-table">
+        <thead><tr>${head}</tr></thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    `;
+  }
+
+  private showFeedback(type: 'ok' | 'err' | 'warn', message: string): void {
+    this.feedbackEl.className = `feedback-banner visible ${type}`;
+    this.feedbackEl.textContent = message;
+  }
+
+  private clearFeedback(): void {
+    this.feedbackEl.className = 'feedback-banner';
+    this.feedbackEl.textContent = '';
+  }
+
+  public openArchivero(): void {
+    this.modalTitleEl.textContent = 'Archivero — Esquema de tablas y glosario MySQL';
+    const tablesHtml = SCHEMA_DOCS.map(
+      (t) => `
+      <div class="schema-card">
+        <h3>${escapeHtml(t.table)}</h3>
+        <ul>${t.cols.map((c) => `<li><code>${escapeHtml(c)}</code></li>`).join('')}</ul>
+      </div>
+    `,
+    ).join('');
+    const glossaryHtml = GLOSSARY.map(
+      ([term, desc]) =>
+        `<tr><td><code>${escapeHtml(term)}</code></td><td>${escapeHtml(desc)}</td></tr>`,
+    ).join('');
+    this.modalBodyEl.innerHTML = `
+      <p style="margin-top:0; color:var(--text-muted); font-size:0.88rem;">También puedes consultar el esquema en cualquier momento con <code>SHOW TABLES;</code> y <code>DESCRIBE tabla;</code>.</p>
+      <div class="schema-grid">${tablesHtml}</div>
+      <h3 style="margin:16px 0 8px; color:var(--amber); font-size:0.95rem;">Glosario rápido</h3>
+      <table class="sql-table"><tbody>${glossaryHtml}</tbody></table>
+    `;
+    this.openModal('archivero');
+  }
+
+  public openTablero(): void {
+    this.modalTitleEl.textContent = 'Tablero de evidencias — Caso Jaguar de Jade';
+    const unlocked = this.levels.filter((l) => this.progress.completedLevels.includes(l.id));
+    if (unlocked.length === 0) {
+      this.modalBodyEl.innerHTML =
+        '<p style="color:var(--text-muted);">Aún no has añadido evidencias al tablero. Resuelve el Nivel 1 para clavar tu primera ficha.</p>';
+    } else {
+      const cards = unlocked
+        .map(
+          (l) => `
+        <div class="evidence-card">
+          <h3>${escapeHtml(l.code)} · ${escapeHtml(l.evidence.title)}</h3>
+          <p style="margin:0; color:#dce6f4;">${escapeHtml(l.evidence.detail)}</p>
+        </div>
+      `,
+        )
+        .join('');
+      this.modalBodyEl.innerHTML = `<div class="evidence-grid">${cards}</div>`;
+    }
+    this.openModal('tablero');
+  }
+
+  public openAcerca(): void {
+    this.modalTitleEl.textContent = 'Acerca de Detective SQL: El Jaguar de Jade';
+    this.modalBodyEl.innerHTML = `
+      <p><strong>Aviso importante:</strong> Este juego utiliza una <strong>simulación de MySQL</strong> ejecutada 100% en tu navegador mediante <code>sql.js</code> (SQLite en WebAssembly) y una capa de compatibilidad (<code>SHOW TABLES</code>, <code>DESCRIBE</code>, funciones MySQL y división decimal). <strong>No es un servidor MySQL real.</strong></p>
+      <p>Tu progreso se guarda localmente en <code>localStorage</code>. No requiere backend ni cuentas externas.</p>
+      <div style="margin-top:16px; display:flex; gap:10px;">
+        <button type="button" class="btn btn-danger" id="btn-wipe-progress">Reiniciar todo el progreso</button>
+      </div>
+    `;
+    this.modalBodyEl.querySelector('#btn-wipe-progress')?.addEventListener('click', () => {
+      this.progress = resetProgress();
+      this.closeModal();
+      this.loadLevel(this.levels[0].id);
+    });
+    this.openModal('acerca');
+  }
+
+  public openEpilogue(): void {
+    this.modalTitleEl.textContent = CHAPTER_1_EPILOGUE.title;
+    this.modalBodyEl.innerHTML = `
+      <p style="font-size:0.95rem; line-height:1.6;">${escapeHtml(CHAPTER_1_EPILOGUE.summary)}</p>
+      <h3 style="color:var(--amber); margin-top:18px; font-size:0.95rem;">Créditos</h3>
+      <ul style="color:var(--text-muted); font-size:0.86rem;">
+        ${CHAPTER_1_EPILOGUE.credits.map((c) => `<li>${escapeHtml(c)}</li>`).join('')}
+      </ul>
+    `;
+    this.openModal('epilogo');
+  }
+
+  private openModal(which: 'archivero' | 'tablero' | 'acerca' | 'epilogo'): void {
+    this.modalBackdropEl.classList.add('open');
+    this.callbacks.onOpenModal?.(which);
+  }
+
+  private closeModal(): void {
+    this.modalBackdropEl.classList.remove('open');
+    this.callbacks.onOpenModal?.(null);
+  }
+}
+
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
