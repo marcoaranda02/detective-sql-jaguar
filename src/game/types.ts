@@ -111,6 +111,8 @@ export interface SavedPrintout {
   rows: string[][];
 }
 
+export type MusicTrackId = 'rain' | 'midnight' | 'vault';
+
 export interface PlayerProgress {
   completedLevels: string[];
   currentLevelId: string;
@@ -128,6 +130,9 @@ export interface PlayerProgress {
   queryHistory: QueryHistoryItem[];
   /** Physical printouts collected from the 3D printer and stored in the 3D briefcase. */
   portfolioPrintouts: SavedPrintout[];
+  noirBwMode: boolean;
+  musicTrack: MusicTrackId;
+  musicVolume: number;
   muted: boolean;
   reducedMotion: boolean;
 }

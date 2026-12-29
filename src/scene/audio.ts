@@ -1,6 +1,36 @@
+import type { MusicTrackId } from '../game/types';
+
+export interface MusicTrackMeta {
+  id: MusicTrackId;
+  title: string;
+  subtitle: string;
+  url: string;
+}
+
+export const MUSIC_TRACKS: MusicTrackMeta[] = [
+  {
+    id: 'rain',
+    title: '🌧️ Lluvia en Puerto Bruma',
+    subtitle: 'Rhodes noir (Dm9) + contrabajo + lluvia en la ventana',
+    url: '/audio/noir_rain_loop.mp3',
+  },
+  {
+    id: 'midnight',
+    title: '🎷 Saxofón de Medianoche',
+    subtitle: 'Jazz ahumado (Cm9) + escobillas + lluvia nocturna',
+    url: '/audio/noir_sax_midnight.mp3',
+  },
+  {
+    id: 'vault',
+    title: '🕵️ Sospecha en la Bóveda',
+    subtitle: 'Tensión detectivesca (Am) + pulso grave + reloj de bolsillo',
+    url: '/audio/noir_tension_vault.mp3',
+  },
+];
+
 /**
- * Noir soundtrack + rain loop (synthesized by compositor-musical into /audio/noir_rain_loop.mp3)
- * plus subtle Web Audio mechanical key clicks and success chimes.
+ * Multi-track noir soundtrack + rain loop (synthesized by compositor-musical)
+ * plus Web Audio mechanical key clicks, dot-matrix printer, thunder, and success chimes.
  */
 export class NoirAudio {
   private ctx: AudioContext | null = null;
@@ -8,9 +38,13 @@ export class NoirAudio {
   private bgAudio: HTMLAudioElement | null = null;
   private started = false;
   private muted: boolean;
+  private currentTrack: MusicTrackId;
+  private volume: number;
 
-  constructor(initialMuted = false) {
+  constructor(initialMuted = false, initialTrack: MusicTrackId = 'rain', initialVolume = 0.36) {
     this.muted = initialMuted;
+    this.currentTrack = initialTrack;
+    this.volume = Math.max(0, Math.min(1, initialVolume));
   }
 
   private ensureContext(): AudioContext | null {
@@ -32,19 +66,46 @@ export class NoirAudio {
     return this.ctx;
   }
 
+  private getTrackUrl(id: MusicTrackId): string {
+    return MUSIC_TRACKS.find((t) => t.id === id)?.url ?? MUSIC_TRACKS[0].url;
+  }
+
   public startRainOnGesture(): void {
     if (this.started || this.muted || typeof window === 'undefined') return;
     this.started = true;
+    this.loadAndPlayTrack(this.currentTrack);
+  }
 
-    const audio = new Audio('/audio/noir_rain_loop.mp3');
+  private loadAndPlayTrack(trackId: MusicTrackId): void {
+    if (typeof window === 'undefined') return;
+    if (this.bgAudio) {
+      this.bgAudio.pause();
+      this.bgAudio.src = '';
+    }
+    const audio = new Audio(this.getTrackUrl(trackId));
     audio.loop = true;
-    audio.volume = 0.36;
+    audio.volume = this.volume;
+    audio.muted = this.muted;
     this.bgAudio = audio;
 
-    audio.play().catch(() => {
-      // Fallback to procedural Web Audio rain if autoplay or mp3 fails
-      this.startFallbackWebAudioRain();
-    });
+    if (!this.muted) {
+      audio.play().catch(() => {
+        this.startFallbackWebAudioRain();
+      });
+    }
+  }
+
+  public setTrack(trackId: MusicTrackId): void {
+    this.currentTrack = trackId;
+    this.started = true;
+    this.loadAndPlayTrack(trackId);
+  }
+
+  public setVolume(vol: number): void {
+    this.volume = Math.max(0, Math.min(1, vol));
+    if (this.bgAudio) {
+      this.bgAudio.volume = this.volume;
+    }
   }
 
   private startFallbackWebAudioRain(): void {

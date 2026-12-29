@@ -14,6 +14,9 @@ export function defaultProgress(): PlayerProgress {
     examScores: {},
     queryHistory: [],
     portfolioPrintouts: [],
+    noirBwMode: false,
+    musicTrack: 'rain',
+    musicVolume: 0.36,
     muted: false,
     reducedMotion:
       typeof window !== 'undefined' &&

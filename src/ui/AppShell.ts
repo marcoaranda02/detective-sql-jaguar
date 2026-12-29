@@ -2,8 +2,15 @@ import { createSqlEngine, type SqlEngine } from '../db/engine';
 import { MySqlCompatError, type QueryResult } from '../db/mysql';
 import { CHAPTER_1_EPILOGUE, CHAPTER_1_LEVELS } from '../game/levels/chapter1';
 import { loadProgress, resetProgress, saveProgress, todayIsoDate } from '../game/storage';
-import type { LevelDefinition, PlayerProgress, QueryHistoryItem, SavedPrintout } from '../game/types';
+import type {
+  LevelDefinition,
+  MusicTrackId,
+  PlayerProgress,
+  QueryHistoryItem,
+  SavedPrintout,
+} from '../game/types';
 import { validateLevelExecution } from '../game/validator';
+import { MUSIC_TRACKS } from '../scene/audio';
 import { SqlEditorPanel } from './EditorPanel';
 import { renderSimulatedWidget } from './InteractiveWidgets';
 import { renderMasteryModal } from './MasteryModal';
@@ -72,6 +79,8 @@ export interface AppShellCallbacks {
   onPrintRequested?: () => void;
   onPrintCollected?: () => void;
   onMuteChanged?: (muted: boolean) => void;
+  onTrackChanged?: (track: MusicTrackId) => void;
+  onVolumeChanged?: (volume: number) => void;
   onReducedMotionChanged?: (reduced: boolean) => void;
 }
 
@@ -130,8 +139,8 @@ export class AppShell {
             <button class="btn btn-primary" id="btn-mastery" type="button">Dominio / Examen</button>
             <button class="btn" id="btn-archivero" type="button">Archivero</button>
             <button class="btn" id="btn-tablero" type="button">Tablero</button>
-            <button class="btn" id="btn-mute" type="button" aria-pressed="${this.progress.muted}">${this.progress.muted ? '🔇 Silencio' : '🔊 Música/Lluvia'}</button>
-            <button class="btn" id="btn-motion" type="button" aria-pressed="${this.progress.reducedMotion}">${this.progress.reducedMotion ? '⏸ Sin mov.' : '🎞 Movimiento'}</button>
+            <button class="btn" id="btn-mute" type="button" aria-pressed="${this.progress.muted}">${this.progress.muted ? '🔇 Silencio' : '🔊 Música'}</button>
+            <button class="btn" id="btn-settings" type="button" title="Modo Noir Blanco y Negro, pistas musicales y accesibilidad">⚙️ Ajustes</button>
             <button class="btn" id="btn-acerca" type="button">Acerca de</button>
           </div>
         </header>
@@ -212,6 +221,9 @@ export class AppShell {
     this.nextBtnEl.addEventListener('click', () => this.goToNextLevel());
     this.progressPillEl.addEventListener('click', () => this.openCaseFolder());
 
+    document.body.classList.toggle('noir-bw-mode', Boolean(this.progress.noirBwMode));
+
+    this.root.querySelector('#btn-settings')!.addEventListener('click', () => this.openSettings());
     this.root.querySelector('#btn-window')!.addEventListener('click', () => this.setWindowView(true));
     this.root.querySelector('#btn-printer')!.addEventListener('click', () => this.openPrinterTray());
     this.root.querySelector('#btn-briefcase')!.addEventListener('click', () => this.openBriefcase());
@@ -250,17 +262,8 @@ export class AppShell {
       this.progress.muted = !this.progress.muted;
       saveProgress(this.progress);
       muteBtn.setAttribute('aria-pressed', String(this.progress.muted));
-      muteBtn.textContent = this.progress.muted ? '🔇 Silencio' : '🔊 Música/Lluvia';
+      muteBtn.textContent = this.progress.muted ? '🔇 Silencio' : '🔊 Música';
       this.callbacks.onMuteChanged?.(this.progress.muted);
-    });
-
-    const motionBtn = this.root.querySelector('#btn-motion') as HTMLButtonElement;
-    motionBtn.addEventListener('click', () => {
-      this.progress.reducedMotion = !this.progress.reducedMotion;
-      saveProgress(this.progress);
-      motionBtn.setAttribute('aria-pressed', String(this.progress.reducedMotion));
-      motionBtn.textContent = this.progress.reducedMotion ? '⏸ Sin mov.' : '🎞 Movimiento';
-      this.callbacks.onReducedMotionChanged?.(this.progress.reducedMotion);
     });
 
     this.root.querySelectorAll<HTMLButtonElement>('#scene-hud-bar [data-cam]').forEach((btn) => {
@@ -1072,6 +1075,127 @@ export class AppShell {
       });
     });
 
+    this.modalBackdropEl.classList.add('open');
+  }
+
+  public openSettings(): void {
+    this.modalTitleEl.textContent = '⚙️ Ajustes — Cine Noir, Música y Accesibilidad';
+
+    const renderBody = () => {
+      const tracksHtml = MUSIC_TRACKS.map((t) => {
+        const active = this.progress.musicTrack === t.id;
+        return `
+          <button type="button" class="track-card ${active ? 'active' : ''}" data-track="${t.id}">
+            <div>
+              <strong>${escapeHtml(t.title)}</strong>
+              <small>${escapeHtml(t.subtitle)}</small>
+            </div>
+            <span class="progress-pill" style="${active ? '' : 'background:#1b2434; color:var(--text-muted);'}">
+              ${active ? '▶ Activa' : 'Elegir'}
+            </span>
+          </button>
+        `;
+      }).join('');
+
+      const volPct = Math.round((this.progress.musicVolume ?? 0.36) * 100);
+
+      this.modalBodyEl.innerHTML = `
+        <div class="settings-group">
+          <h3>🎬 Estética visual</h3>
+          <div class="settings-row">
+            <div>
+              <strong>Modo Cine Noir (Blanco y Negro)</strong>
+              <div style="font-size:0.78rem; color:var(--text-muted);">Convierte la oficina 3D, la calle y el terminal a blanco y negro de alto contraste estilo 1940.</div>
+            </div>
+            <button type="button" class="btn ${this.progress.noirBwMode ? 'btn-primary' : ''}" id="set-noir-bw" aria-pressed="${this.progress.noirBwMode}">
+              ${this.progress.noirBwMode ? '✓ Activado (B&N)' : 'Desactivado (Color)'}
+            </button>
+          </div>
+        </div>
+
+        <div class="settings-group">
+          <h3>🎵 Pistas musicales noir</h3>
+          <div style="display:grid; gap:8px;">${tracksHtml}</div>
+          <div class="settings-row" style="margin-top:4px;">
+            <label for="set-vol" style="font-weight:600;">Volumen de música (<span id="set-vol-label">${volPct}%</span>)</label>
+            <input id="set-vol" type="range" min="0" max="100" value="${volPct}" style="width:180px; accent-color:var(--jade);" />
+          </div>
+          <div class="settings-row">
+            <span>Silenciar toda la música y efectos</span>
+            <button type="button" class="btn ${this.progress.muted ? 'btn-amber' : ''}" id="set-mute" aria-pressed="${this.progress.muted}">
+              ${this.progress.muted ? '🔇 Silenciado' : '🔊 Con sonido'}
+            </button>
+          </div>
+        </div>
+
+        <div class="settings-group">
+          <h3>♿ Accesibilidad</h3>
+          <div class="settings-row">
+            <div>
+              <strong>Reducir movimiento</strong>
+              <div style="font-size:0.78rem; color:var(--text-muted);">Desactiva lluvia animada, flicker de neón, relámpagos y transiciones de cámara.</div>
+            </div>
+            <button type="button" class="btn ${this.progress.reducedMotion ? 'btn-amber' : ''}" id="set-motion" aria-pressed="${this.progress.reducedMotion}">
+              ${this.progress.reducedMotion ? '✓ Reducido' : 'Normal'}
+            </button>
+          </div>
+        </div>
+      `;
+
+      this.modalBodyEl.querySelector('#set-noir-bw')?.addEventListener('click', () => {
+        this.progress.noirBwMode = !this.progress.noirBwMode;
+        saveProgress(this.progress);
+        document.body.classList.toggle('noir-bw-mode', this.progress.noirBwMode);
+        renderBody();
+      });
+
+      this.modalBodyEl.querySelectorAll<HTMLButtonElement>('[data-track]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const track = btn.dataset.track as MusicTrackId;
+          this.progress.musicTrack = track;
+          if (this.progress.muted) {
+            this.progress.muted = false;
+            this.callbacks.onMuteChanged?.(false);
+            const topMute = this.root.querySelector('#btn-mute');
+            if (topMute) topMute.textContent = '🔊 Música';
+          }
+          saveProgress(this.progress);
+          this.callbacks.onTrackChanged?.(track);
+          renderBody();
+        });
+      });
+
+      const volInput = this.modalBodyEl.querySelector('#set-vol') as HTMLInputElement | null;
+      const volLabel = this.modalBodyEl.querySelector('#set-vol-label');
+      volInput?.addEventListener('input', () => {
+        const v = Number(volInput.value) / 100;
+        this.progress.musicVolume = v;
+        if (volLabel) volLabel.textContent = `${volInput.value}%`;
+        saveProgress(this.progress);
+        this.callbacks.onVolumeChanged?.(v);
+      });
+
+      this.modalBodyEl.querySelector('#set-mute')?.addEventListener('click', () => {
+        this.progress.muted = !this.progress.muted;
+        saveProgress(this.progress);
+        const topMute = this.root.querySelector('#btn-mute');
+        if (topMute) {
+          topMute.setAttribute('aria-pressed', String(this.progress.muted));
+          topMute.textContent = this.progress.muted ? '🔇 Silencio' : '🔊 Música';
+        }
+        this.callbacks.onMuteChanged?.(this.progress.muted);
+        renderBody();
+      });
+
+      this.modalBodyEl.querySelector('#set-motion')?.addEventListener('click', () => {
+        this.progress.reducedMotion = !this.progress.reducedMotion;
+        saveProgress(this.progress);
+        this.callbacks.onReducedMotionChanged?.(this.progress.reducedMotion);
+        renderBody();
+      });
+    };
+
+    renderBody();
     this.modalBackdropEl.classList.add('open');
   }
 

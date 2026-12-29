@@ -51,6 +51,12 @@ async function bootstrap(): Promise<void> {
     onMuteChanged: (muted) => {
       audio?.setMuted(muted);
     },
+    onTrackChanged: (track) => {
+      audio?.setTrack(track);
+    },
+    onVolumeChanged: (volume) => {
+      audio?.setVolume(volume);
+    },
     onReducedMotionChanged: (reduced) => {
       scene3d?.setReducedMotion(reduced);
     },
@@ -59,7 +65,7 @@ async function bootstrap(): Promise<void> {
   await shell.mount();
 
   const progress = shell.getProgress();
-  audio = new NoirAudio(progress.muted);
+  audio = new NoirAudio(progress.muted, progress.musicTrack, progress.musicVolume);
   window.addEventListener(
     'pointerdown',
     () => {
