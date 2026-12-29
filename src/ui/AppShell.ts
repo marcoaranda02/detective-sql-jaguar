@@ -6,6 +6,7 @@ import type { LevelDefinition, PlayerProgress } from '../game/types';
 import { validateLevelExecution } from '../game/validator';
 import { SqlEditorPanel } from './EditorPanel';
 import { renderSimulatedWidget } from './InteractiveWidgets';
+import { renderMasteryModal } from './MasteryModal';
 
 const SUSPECT_NAMES = [
   'Ana Robles',
@@ -108,6 +109,7 @@ export class AppShell {
           <div class="topbar-actions">
             <span class="progress-pill" id="progress-pill">0 / ${this.levels.length}</span>
             <button class="btn btn-amber" id="btn-toggle-3d" type="button">Oficina 3D</button>
+            <button class="btn btn-primary" id="btn-mastery" type="button">Dominio / Examen</button>
             <button class="btn" id="btn-archivero" type="button">Archivero</button>
             <button class="btn" id="btn-tablero" type="button">Tablero</button>
             <button class="btn" id="btn-mute" type="button" aria-pressed="${this.progress.muted}">${this.progress.muted ? '🔇 Silencio' : '🔊 Sonido'}</button>
@@ -180,6 +182,7 @@ export class AppShell {
     this.root.querySelector('#btn-reset-db')!.addEventListener('click', () => this.resetCurrentDb());
     this.nextBtnEl.addEventListener('click', () => this.goToNextLevel());
 
+    this.root.querySelector('#btn-mastery')!.addEventListener('click', () => this.openMastery());
     this.root.querySelector('#btn-archivero')!.addEventListener('click', () => this.openArchivero());
     this.root.querySelector('#btn-tablero')!.addEventListener('click', () => this.openTablero());
     this.root.querySelector('#btn-acerca')!.addEventListener('click', () => this.openAcerca());
@@ -494,6 +497,7 @@ export class AppShell {
       <details class="lesson-box" open>
         <summary>Mini lección: ${escapeHtml(level.miniLesson.title)}</summary>
         <p style="margin:8px 0 4px;">${escapeHtml(level.miniLesson.explanation)}</p>
+        ${level.miniLesson.diagram ? `<pre class="lesson-code" style="color:var(--amber);">${escapeHtml(level.miniLesson.diagram)}</pre>` : ''}
         <pre class="lesson-code">${escapeHtml(level.miniLesson.exampleSql)}</pre>
         <small style="color:var(--text-muted);">${escapeHtml(level.miniLesson.exampleCaption)}</small>
       </details>
@@ -610,6 +614,13 @@ export class AppShell {
   private clearFeedback(): void {
     this.feedbackEl.className = 'feedback-banner';
     this.feedbackEl.textContent = '';
+  }
+
+  public openMastery(): void {
+    this.modalTitleEl.textContent = 'Ruta de Dominio · Exámenes · Modo Libre · MySQL Real';
+    this.modalBodyEl.innerHTML = '<p style="color:var(--text-muted);">Cargando módulos de dominio...</p>';
+    this.modalBackdropEl.classList.add('open');
+    void renderMasteryModal(this.modalBodyEl, this.progress, 'skills');
   }
 
   public openArchivero(): void {

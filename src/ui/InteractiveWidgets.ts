@@ -18,6 +18,9 @@ export function renderSimulatedWidget(
   engine?: SqlEngine,
 ): void {
   switch (level.id) {
+    case '0':
+      renderLevelZero(container, callbacks);
+      break;
     case 'A6':
       renderA6Concurrency(container, callbacks);
       break;
@@ -51,6 +54,52 @@ export function renderSimulatedWidget(
     default:
       container.innerHTML = `<p style="color:var(--text-muted);">Widget simulado para ${level.code}.</p>`;
   }
+}
+
+function renderLevelZero(container: HTMLElement, cb: SimulatedWidgetCallbacks): void {
+  const pairs: { obj: string; desc: string; answer: string }[] = [
+    { obj: '🗄️ Archivero completo de la oficina 3D', desc: 'Guarda todos los conjuntos de datos del museo', answer: 'bd' },
+    { obj: '📁 Un cajón etiquetado («empleados»)', desc: 'Agrupa registros de un mismo tipo', answer: 'tabla' },
+    { obj: '📄 Una ficha individual (Ana Robles)', desc: 'Un registro completo dentro del cajón', answer: 'fila' },
+    { obj: '🏷️ Un campo de la ficha («puesto»)', desc: 'Un atributo específico de cada registro', answer: 'columna' },
+    { obj: '🔑 Número único irrepetible (id = 1)', desc: 'Identifica sin confusión a cada fila', answer: 'clave' },
+  ];
+
+  const rows = pairs
+    .map(
+      (p, i) => `
+      <div class="norm-row">
+        <strong>${p.obj}</strong>
+        <small style="color:var(--text-muted);">${p.desc}</small>
+        <select class="n0-sel" data-idx="${i}">
+          <option value="">-- Elige concepto SQL --</option>
+          <option value="bd">Base de datos</option>
+          <option value="tabla">Tabla</option>
+          <option value="fila">Fila (registro)</option>
+          <option value="columna">Columna (campo)</option>
+          <option value="clave">Clave primaria (PK)</option>
+        </select>
+      </div>`,
+    )
+    .join('');
+
+  container.innerHTML = `
+    <div class="sim-widget">
+      <div class="sim-banner">Nivel 0 — Introducción visual con objetos de tu oficina 3D</div>
+      <div class="norm-grid">${rows}</div>
+      <button type="button" class="btn btn-primary" id="n0-check">Comprobar fundamentos</button>
+    </div>
+  `;
+
+  container.querySelector('#n0-check')?.addEventListener('click', () => {
+    const selects = Array.from(container.querySelectorAll<HTMLSelectElement>('.n0-sel'));
+    const ok = selects.every((s, idx) => s.value === pairs[idx].answer);
+    if (ok) {
+      cb.onSolved('¡Listo para investigar! Ya dominas los 5 bloques básicos de una base de datos relacional.');
+    } else {
+      cb.onError('Alguna pareja no coincide. Recuerda: Archivero = BD, Cajón = Tabla, Ficha = Fila, Campo = Columna, Número único = Clave primaria.');
+    }
+  });
 }
 
 function renderA6Concurrency(container: HTMLElement, cb: SimulatedWidgetCallbacks): void {
