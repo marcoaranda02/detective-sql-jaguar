@@ -5,6 +5,7 @@ import { loadProgress, resetProgress, saveProgress, todayIsoDate } from '../game
 import type { LevelDefinition, PlayerProgress } from '../game/types';
 import { validateLevelExecution } from '../game/validator';
 import { SqlEditorPanel } from './EditorPanel';
+import { renderSimulatedWidget } from './InteractiveWidgets';
 
 const SUSPECT_NAMES = [
   'Ana Robles',
@@ -122,7 +123,7 @@ export class AppShell {
 
           <section class="panel" aria-label="Terminal SQL">
             <div class="editor-toolbar">
-              <strong style="font-size:0.9rem; color: var(--jade);">Terminal MySQL (Simulación)</strong>
+              <strong id="right-panel-title" style="font-size:0.9rem; color: var(--jade);">Terminal MySQL (Simulación)</strong>
               <div style="display:flex; gap:8px; flex-wrap:wrap;">
                 <button class="btn" id="btn-reset-db" type="button" title="Reiniciar base de datos del nivel">Reiniciar BD</button>
                 <button class="btn btn-primary" id="btn-run-sql" type="button">Ejecutar (Ctrl+Enter)</button>
@@ -130,11 +131,14 @@ export class AppShell {
               </div>
             </div>
 
-            <div id="editor-host"></div>
-            <div id="feedback-banner" class="feedback-banner" role="status" aria-live="polite"></div>
-            <div id="results-wrap" class="results-wrap">
-              <div class="results-meta">Ejecuta una consulta o prueba <code>SHOW TABLES;</code> para explorar la base de datos.</div>
+            <div id="sql-panel-inner" style="display:flex; flex-direction:column; gap:12px; flex:1;">
+              <div id="editor-host"></div>
+              <div id="feedback-banner" class="feedback-banner" role="status" aria-live="polite"></div>
+              <div id="results-wrap" class="results-wrap">
+                <div class="results-meta">Ejecuta una consulta o prueba <code>SHOW TABLES;</code> para explorar la base de datos.</div>
+              </div>
             </div>
+            <div id="sim-widget-host" style="display:none;"></div>
           </section>
         </main>
       </div>
@@ -268,6 +272,50 @@ export class AppShell {
     this.nextBtnEl.style.display = this.progress.completedLevels.includes(level.id)
       ? 'inline-block'
       : 'none';
+
+    const sqlInner = this.root.querySelector('#sql-panel-inner') as HTMLElement;
+    const simHost = this.root.querySelector('#sim-widget-host') as HTMLElement;
+    const runBtn = this.root.querySelector('#btn-run-sql') as HTMLButtonElement;
+    const resetBtn = this.root.querySelector('#btn-reset-db') as HTMLButtonElement;
+    const rightTitle = this.root.querySelector('#right-panel-title') as HTMLElement;
+
+    if (level.kind === 'simulated') {
+      sqlInner.style.display = 'none';
+      simHost.style.display = 'block';
+      runBtn.style.display = 'none';
+      resetBtn.style.display = 'none';
+      rightTitle.textContent = `Actividad interactiva simulada · ${level.code}`;
+      renderSimulatedWidget(simHost, level, {
+        onSolved: (msg) => {
+          this.markLevelCompleted(level);
+          this.nextBtnEl.style.display = 'inline-block';
+          const banner = document.createElement('div');
+          banner.className = 'feedback-banner visible ok';
+          banner.style.marginTop = '10px';
+          banner.textContent = `${msg} Evidencia añadida al tablero: «${level.evidence.title}».`;
+          simHost.querySelector('.feedback-banner')?.remove();
+          simHost.appendChild(banner);
+        },
+        onError: (msg) => {
+          const banner = document.createElement('div');
+          banner.className = 'feedback-banner visible err';
+          banner.style.marginTop = '10px';
+          banner.textContent = msg;
+          simHost.querySelector('.feedback-banner')?.remove();
+          simHost.appendChild(banner);
+        },
+      });
+    } else {
+      sqlInner.style.display = 'flex';
+      simHost.style.display = 'none';
+      simHost.innerHTML = '';
+      runBtn.style.display = 'inline-block';
+      resetBtn.style.display = 'inline-block';
+      rightTitle.textContent =
+        level.mode === 'readwrite'
+          ? 'Terminal MySQL (Simulación · Escritura habilitada)'
+          : 'Terminal MySQL (Simulación · Solo lectura)';
+    }
 
     this.renderLevelStrip();
     this.renderStoryPanel(level);
