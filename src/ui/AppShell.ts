@@ -108,11 +108,12 @@ export class AppShell {
           </div>
           <div class="topbar-actions">
             <span class="progress-pill" id="progress-pill">0 / ${this.levels.length}</span>
-            <button class="btn btn-amber" id="btn-toggle-3d" type="button">Oficina 3D</button>
+            <button class="btn btn-amber" id="btn-notebook" type="button" aria-pressed="true">📓 Libreta</button>
+            <button class="btn" id="btn-toggle-3d" type="button">Oficina 3D</button>
             <button class="btn btn-primary" id="btn-mastery" type="button">Dominio / Examen</button>
             <button class="btn" id="btn-archivero" type="button">Archivero</button>
             <button class="btn" id="btn-tablero" type="button">Tablero</button>
-            <button class="btn" id="btn-mute" type="button" aria-pressed="${this.progress.muted}">${this.progress.muted ? '🔇 Silencio' : '🔊 Sonido'}</button>
+            <button class="btn" id="btn-mute" type="button" aria-pressed="${this.progress.muted}">${this.progress.muted ? '🔇 Silencio' : '🔊 Música/Lluvia'}</button>
             <button class="btn" id="btn-motion" type="button" aria-pressed="${this.progress.reducedMotion}">${this.progress.reducedMotion ? '⏸ Sin mov.' : '🎞 Movimiento'}</button>
             <button class="btn" id="btn-acerca" type="button">Acerca de</button>
           </div>
@@ -121,19 +122,19 @@ export class AppShell {
         <nav class="level-strip" id="level-strip" aria-label="Niveles del caso"></nav>
 
         <main class="workspace">
-          <section class="panel" id="story-mount" aria-label="Misión y pistas"></section>
+          <section class="panel notebook-panel" id="story-mount" aria-label="Libreta del detective"></section>
 
-          <section class="panel" aria-label="Terminal SQL">
+          <section class="panel terminal-monitor-panel" aria-label="Monitor y Terminal SQL">
             <div class="editor-toolbar">
-              <strong id="right-panel-title" style="font-size:0.9rem; color: var(--jade);">Terminal MySQL (Simulación)</strong>
-              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <strong id="right-panel-title" style="font-size:0.88rem; color: var(--jade);">Monitor CRT · Terminal MySQL</strong>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
                 <button class="btn" id="btn-reset-db" type="button" title="Reiniciar base de datos del nivel">Reiniciar BD</button>
                 <button class="btn btn-primary" id="btn-run-sql" type="button">Ejecutar (Ctrl+Enter)</button>
                 <button class="btn btn-amber" id="btn-next-level" type="button" style="display:none;">Siguiente nivel →</button>
               </div>
             </div>
 
-            <div id="sql-panel-inner" style="display:flex; flex-direction:column; gap:12px; flex:1;">
+            <div id="sql-panel-inner" style="display:flex; flex-direction:column; gap:10px; flex:1;">
               <div id="editor-host"></div>
               <div id="feedback-banner" class="feedback-banner" role="status" aria-live="polite"></div>
               <div id="results-wrap" class="results-wrap">
@@ -142,6 +143,8 @@ export class AppShell {
             </div>
             <div id="sim-widget-host" style="display:none;"></div>
           </section>
+
+          <aside class="postits-rack" id="postits-rack" aria-label="Post-its de pistas"></aside>
         </main>
       </div>
 
@@ -196,6 +199,9 @@ export class AppShell {
       }
     });
 
+    const notebookBtn = this.root.querySelector('#btn-notebook') as HTMLButtonElement;
+    notebookBtn.addEventListener('click', () => this.toggleNotebook());
+
     const toggle3dBtn = this.root.querySelector('#btn-toggle-3d') as HTMLButtonElement;
     toggle3dBtn.addEventListener('click', () => {
       const shellEl = this.root.querySelector('#app-shell-root')!;
@@ -208,7 +214,7 @@ export class AppShell {
       this.progress.muted = !this.progress.muted;
       saveProgress(this.progress);
       muteBtn.setAttribute('aria-pressed', String(this.progress.muted));
-      muteBtn.textContent = this.progress.muted ? '🔇 Silencio' : '🔊 Sonido';
+      muteBtn.textContent = this.progress.muted ? '🔇 Silencio' : '🔊 Música/Lluvia';
       this.callbacks.onMuteChanged?.(this.progress.muted);
     });
 
@@ -236,6 +242,29 @@ export class AppShell {
 
   public getProgress(): PlayerProgress {
     return this.progress;
+  }
+
+  public toggleNotebook(forceOpen?: boolean): void {
+    const nb = this.storyMountEl;
+    const btn = this.root.querySelector('#btn-notebook') as HTMLButtonElement | null;
+    if (!nb || !btn) return;
+    const shouldOpen = forceOpen !== undefined ? forceOpen : nb.classList.contains('collapsed');
+    nb.classList.toggle('collapsed', !shouldOpen);
+    btn.setAttribute('aria-pressed', String(shouldOpen));
+    if (shouldOpen) {
+      this.setOfficeView(false);
+    }
+  }
+
+  public revealNextHint(): void {
+    const level = this.getCurrentLevel();
+    const current = this.progress.unlockedHints[level.id] ?? 0;
+    if (current < 3) {
+      this.progress.unlockedHints[level.id] = current + 1;
+      saveProgress(this.progress);
+      this.renderStoryPanel(level);
+    }
+    this.setOfficeView(false);
   }
 
   public setOfficeView(officeMode: boolean): void {
@@ -520,12 +549,10 @@ export class AppShell {
 
     const unlockHintBtn = this.storyMountEl.querySelector('#btn-unlock-hint');
     if (unlockHintBtn) {
-      unlockHintBtn.addEventListener('click', () => {
-        this.progress.unlockedHints[level.id] = Math.min(3, (this.progress.unlockedHints[level.id] ?? 0) + 1);
-        saveProgress(this.progress);
-        this.renderStoryPanel(level);
-      });
+      unlockHintBtn.addEventListener('click', () => this.revealNextHint());
     }
+
+    this.renderPostIts(level);
 
     const accuseBtn = this.storyMountEl.querySelector('#btn-submit-accusation');
     if (accuseBtn && level.accusation) {
@@ -550,6 +577,38 @@ export class AppShell {
         }
       });
     }
+  }
+
+  private renderPostIts(level: LevelDefinition): void {
+    const rack = this.root.querySelector('#postits-rack');
+    if (!rack) return;
+    const unlocked = this.progress.unlockedHints[level.id] ?? 0;
+    rack.innerHTML = level.hints
+      .map((hint, idx) => {
+        const isUnlocked = idx < unlocked;
+        const body = isUnlocked
+          ? escapeHtml(hint)
+          : 'Haz clic para despegar esta pista del monitor.';
+        return `
+          <button type="button" class="postit-note postit-${idx} ${isUnlocked ? '' : 'locked'}" data-postit="${idx}">
+            <strong>📌 Post-it · Pista ${idx + 1}</strong>
+            <span>${body}</span>
+          </button>
+        `;
+      })
+      .join('');
+
+    rack.querySelectorAll<HTMLButtonElement>('[data-postit]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.postit ?? 0);
+        const current = this.progress.unlockedHints[level.id] ?? 0;
+        if (idx >= current) {
+          this.progress.unlockedHints[level.id] = Math.min(3, idx + 1);
+          saveProgress(this.progress);
+          this.renderStoryPanel(level);
+        }
+      });
+    });
   }
 
   private buildAccusationHtml(level: LevelDefinition): string {

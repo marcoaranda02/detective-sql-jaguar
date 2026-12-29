@@ -3,13 +3,16 @@ import * as THREE from 'three';
 export type CameraFocus = 'overview' | 'computer' | 'corkboard' | 'cabinet' | 'museum';
 
 export interface NoirSceneCallbacks {
-  onInteract: (target: 'computer' | 'corkboard' | 'cabinet' | 'museum') => void;
+  onInteract: (
+    target: 'computer' | 'corkboard' | 'cabinet' | 'museum' | 'notebook' | 'postit',
+  ) => void;
   onHoverLabel?: (label: string | null) => void;
+  onKeyTyped?: () => void;
 }
 
 const CAMERA_PRESETS: Record<CameraFocus, { pos: [number, number, number]; look: [number, number, number] }> = {
   overview: { pos: [0.2, 2.35, 5.0], look: [0.1, 1.35, -0.35] },
-  computer: { pos: [-0.35, 1.72, 2.25], look: [-0.38, 1.26, 0.12] },
+  computer: { pos: [-0.38, 1.56, 2.02], look: [-0.38, 1.3, 0.14] },
   corkboard: { pos: [-1.5, 2.1, 2.2], look: [-1.65, 1.95, -2.1] },
   cabinet: { pos: [2.2, 1.75, 2.55], look: [2.55, 1.2, -1.0] },
   museum: { pos: [1.35, 2.02, 1.85], look: [1.22, 1.22, 0.12] },
@@ -120,6 +123,8 @@ export class NoirOfficeScene {
     this.buildRoomShell();
     this.buildDeskAndLamp();
     this.buildComputer();
+    this.buildNotebook();
+    this.buildMonitorPostIts();
     this.buildCorkboard();
     this.buildFilingCabinet();
     this.buildMuseumDiorama();
@@ -466,7 +471,93 @@ export class NoirOfficeScene {
 
   private handleGlobalKeyDown = (e: KeyboardEvent): void => {
     this.triggerKeyPress(e.key);
+    if (!e.repeat && e.key.length === 1) {
+      this.callbacks.onKeyTyped?.();
+    }
   };
+
+  /** 3D spiral detective notebook with fountain pen on the left of the keyboard. */
+  private buildNotebook(): void {
+    const nb = new THREE.Group();
+    nb.position.set(-1.14, 1.03, 0.56);
+    nb.rotation.y = 0.24;
+
+    const cover = new THREE.Mesh(
+      new THREE.BoxGeometry(0.38, 0.025, 0.48),
+      new THREE.MeshStandardMaterial({ color: 0x3b2316, roughness: 0.78 }),
+    );
+    cover.castShadow = true;
+    nb.add(cover);
+
+    const pages = new THREE.Mesh(
+      new THREE.BoxGeometry(0.34, 0.024, 0.44),
+      new THREE.MeshStandardMaterial({ color: 0xf4ecd8, roughness: 0.9 }),
+    );
+    pages.position.set(0.01, 0.014, 0);
+    nb.add(pages);
+
+    // Ruled lines on notebook page
+    const lineMat = new THREE.MeshBasicMaterial({ color: 0x7c8ea6 });
+    for (let i = 0; i < 6; i++) {
+      const rule = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.006), lineMat);
+      rule.rotation.x = -Math.PI / 2;
+      rule.position.set(0.01, 0.027, -0.14 + i * 0.055);
+      nb.add(rule);
+    }
+
+    // Metal spiral rings on left spine
+    const ringMat = new THREE.MeshStandardMaterial({ color: 0xb8c4d4, metalness: 0.7, roughness: 0.3 });
+    for (let i = 0; i < 7; i++) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.004, 6, 8), ringMat);
+      ring.rotation.y = Math.PI / 2;
+      ring.position.set(-0.17, 0.018, -0.18 + i * 0.06);
+      nb.add(ring);
+    }
+
+    // Fountain pen resting diagonally on notebook
+    const pen = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.01, 0.01, 0.34, 6),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.4, roughness: 0.3 }),
+    );
+    pen.rotation.z = Math.PI / 2;
+    pen.rotation.y = -0.35;
+    pen.position.set(0.03, 0.036, 0.04);
+    nb.add(pen);
+
+    this.tagInteractable(nb, 'notebook', 'Libreta del Detective · Abrir misión actual');
+    this.scene.add(nb);
+  }
+
+  /** 3 colorful low-poly Post-it hint notes stuck along the right bezel of the CRT monitor. */
+  private buildMonitorPostIts(): void {
+    const group = new THREE.Group();
+    group.position.set(-0.38, 1.02, 0.14);
+
+    const specs: { y: number; rotZ: number; color: number }[] = [
+      { y: 0.79, rotZ: -0.08, color: 0xf6d55c },
+      { y: 0.62, rotZ: 0.06, color: 0xf4a261 },
+      { y: 0.45, rotZ: -0.05, color: 0x80ed99 },
+    ];
+
+    specs.forEach((s) => {
+      const note = new THREE.Mesh(
+        new THREE.BoxGeometry(0.13, 0.13, 0.008),
+        new THREE.MeshStandardMaterial({
+          color: s.color,
+          emissive: s.color,
+          emissiveIntensity: 0.12,
+          roughness: 0.8,
+        }),
+      );
+      note.position.set(0.51, s.y, 0.16);
+      note.rotation.z = s.rotZ;
+      note.rotation.y = -0.18;
+      group.add(note);
+    });
+
+    this.tagInteractable(group, 'postit', 'Post-its · Ver pistas del nivel');
+    this.scene.add(group);
+  }
 
   private buildCorkboard(): void {
     const boardGroup = new THREE.Group();
@@ -870,7 +961,7 @@ export class NoirOfficeScene {
 
   private tagInteractable(
     root: THREE.Object3D,
-    target: 'computer' | 'corkboard' | 'cabinet' | 'museum',
+    target: 'computer' | 'corkboard' | 'cabinet' | 'museum' | 'notebook' | 'postit',
     label: string,
   ): void {
     root.traverse((obj) => {
@@ -925,8 +1016,14 @@ export class NoirOfficeScene {
         | 'computer'
         | 'corkboard'
         | 'cabinet'
-        | 'museum';
-      this.focusCamera(target);
+        | 'museum'
+        | 'notebook'
+        | 'postit';
+      if (target === 'notebook' || target === 'postit') {
+        this.focusCamera('computer');
+      } else {
+        this.focusCamera(target);
+      }
       this.callbacks.onInteract(target);
     }
   };

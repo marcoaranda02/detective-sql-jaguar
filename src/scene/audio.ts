@@ -1,11 +1,12 @@
 /**
- * Procedural noir rain ambiance & subtle UI chimes using Web Audio API.
- * No external audio files required.
+ * Noir soundtrack + rain loop (synthesized by compositor-musical into /audio/noir_rain_loop.mp3)
+ * plus subtle Web Audio mechanical key clicks and success chimes.
  */
 export class NoirAudio {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
-  private rainStarted = false;
+  private bgAudio: HTMLAudioElement | null = null;
+  private started = false;
   private muted: boolean;
 
   constructor(initialMuted = false) {
@@ -15,13 +16,14 @@ export class NoirAudio {
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
     const AudioCtx =
-      window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return null;
 
     if (!this.ctx) {
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = this.muted ? 0 : 0.16;
+      this.masterGain.gain.value = this.muted ? 0 : 0.22;
       this.masterGain.connect(this.ctx.destination);
     }
     if (this.ctx.state === 'suspended') {
@@ -31,7 +33,21 @@ export class NoirAudio {
   }
 
   public startRainOnGesture(): void {
-    if (this.rainStarted || this.muted) return;
+    if (this.started || this.muted || typeof window === 'undefined') return;
+    this.started = true;
+
+    const audio = new Audio('/audio/noir_rain_loop.mp3');
+    audio.loop = true;
+    audio.volume = 0.36;
+    this.bgAudio = audio;
+
+    audio.play().catch(() => {
+      // Fallback to procedural Web Audio rain if autoplay or mp3 fails
+      this.startFallbackWebAudioRain();
+    });
+  }
+
+  private startFallbackWebAudioRain(): void {
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain) return;
 
@@ -41,7 +57,6 @@ export class NoirAudio {
     let lastOut = 0;
     for (let i = 0; i < bufferSize; i++) {
       const white = Math.random() * 2 - 1;
-      // Soft pink-ish filtered noise for rain on window
       data[i] = (lastOut + 0.04 * white) / 1.04;
       lastOut = data[i];
       data[i] *= 2.5;
@@ -57,13 +72,32 @@ export class NoirAudio {
     filter.Q.value = 0.65;
 
     const rainGain = ctx.createGain();
-    rainGain.gain.value = 0.32;
+    rainGain.gain.value = 0.3;
 
     noise.connect(filter);
     filter.connect(rainGain);
     rainGain.connect(this.masterGain);
     noise.start();
-    this.rainStarted = true;
+  }
+
+  /** Subtle mechanical keycap click synced with typing in the SQL editor. */
+  public playKeyClick(): void {
+    if (this.muted) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(190 + Math.random() * 65, now);
+    osc.frequency.exponentialRampToValueAtTime(65, now + 0.025);
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.03);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.032);
   }
 
   public playSuccessChime(): void {
@@ -90,10 +124,16 @@ export class NoirAudio {
 
   public setMuted(muted: boolean): void {
     this.muted = muted;
-    if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.16, this.ctx.currentTime, 0.05);
+    if (this.bgAudio) {
+      this.bgAudio.muted = muted;
+      if (!muted && this.bgAudio.paused) {
+        void this.bgAudio.play().catch(() => {});
+      }
     }
-    if (!muted && !this.rainStarted) {
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.22, this.ctx.currentTime, 0.05);
+    }
+    if (!muted && !this.started) {
       this.startRainOnGesture();
     }
   }

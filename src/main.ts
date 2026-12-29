@@ -67,6 +67,10 @@ async function bootstrap(): Promise<void> {
       onInteract: (target) => {
         if (target === 'computer') {
           shell.setOfficeView(false);
+        } else if (target === 'notebook') {
+          shell.toggleNotebook(true);
+        } else if (target === 'postit') {
+          shell.revealNextHint();
         } else if (target === 'corkboard') {
           shell.openTablero();
         } else if (target === 'cabinet') {
@@ -78,11 +82,15 @@ async function bootstrap(): Promise<void> {
       onHoverLabel: (label) => {
         shell.setHoverTip(label);
       },
+      onKeyTyped: () => {
+        audio?.playKeyClick();
+      },
     },
     progress.reducedMotion,
   );
 
   scene3d.init();
+  scene3d.focusCamera('computer');
   scene3d.setEvidenceCount(progress.completedLevels.length);
   scene3d.highlightRoom(shell.getCurrentLevel().evidence.roomId);
 }
