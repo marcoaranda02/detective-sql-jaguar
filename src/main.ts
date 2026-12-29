@@ -2,6 +2,8 @@ import './ui/styles.css';
 import { CHAPTER_1_LEVELS } from './game/levels/chapter1';
 import { CHAPTER_2_LEVELS } from './game/levels/chapter2';
 import { CHAPTER_3_LEVELS } from './game/levels/chapter3';
+import { CHAPTER_4_LEVELS } from './game/levels/chapter4';
+import { CHAPTER_5_LEVELS } from './game/levels/chapter5';
 import { NoirAudio } from './scene/audio';
 import { NoirOfficeScene } from './scene/NoirOfficeScene';
 import { AppShell } from './ui/AppShell';
@@ -14,7 +16,13 @@ async function bootstrap(): Promise<void> {
   let scene3d: NoirOfficeScene | null = null;
   let audio: NoirAudio | null = null;
 
-  const allLevels = [...CHAPTER_1_LEVELS, ...CHAPTER_2_LEVELS, ...CHAPTER_3_LEVELS];
+  const allLevels = [
+    ...CHAPTER_1_LEVELS,
+    ...CHAPTER_2_LEVELS,
+    ...CHAPTER_3_LEVELS,
+    ...CHAPTER_4_LEVELS,
+    ...CHAPTER_5_LEVELS,
+  ];
   const shell = new AppShell(root, allLevels, {
     onLevelChanged: (level) => {
       scene3d?.highlightRoom(level.evidence.roomId);

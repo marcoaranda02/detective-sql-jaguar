@@ -285,26 +285,31 @@ export class AppShell {
       runBtn.style.display = 'none';
       resetBtn.style.display = 'none';
       rightTitle.textContent = `Actividad interactiva simulada · ${level.code}`;
-      renderSimulatedWidget(simHost, level, {
-        onSolved: (msg) => {
-          this.markLevelCompleted(level);
-          this.nextBtnEl.style.display = 'inline-block';
-          const banner = document.createElement('div');
-          banner.className = 'feedback-banner visible ok';
-          banner.style.marginTop = '10px';
-          banner.textContent = `${msg} Evidencia añadida al tablero: «${level.evidence.title}».`;
-          simHost.querySelector('.feedback-banner')?.remove();
-          simHost.appendChild(banner);
+      renderSimulatedWidget(
+        simHost,
+        level,
+        {
+          onSolved: (msg) => {
+            this.markLevelCompleted(level);
+            this.nextBtnEl.style.display = 'inline-block';
+            const banner = document.createElement('div');
+            banner.className = 'feedback-banner visible ok';
+            banner.style.marginTop = '10px';
+            banner.textContent = `${msg} Evidencia añadida al tablero: «${level.evidence.title}».`;
+            simHost.querySelector('.feedback-banner')?.remove();
+            simHost.appendChild(banner);
+          },
+          onError: (msg) => {
+            const banner = document.createElement('div');
+            banner.className = 'feedback-banner visible err';
+            banner.style.marginTop = '10px';
+            banner.textContent = msg;
+            simHost.querySelector('.feedback-banner')?.remove();
+            simHost.appendChild(banner);
+          },
         },
-        onError: (msg) => {
-          const banner = document.createElement('div');
-          banner.className = 'feedback-banner visible err';
-          banner.style.marginTop = '10px';
-          banner.textContent = msg;
-          simHost.querySelector('.feedback-banner')?.remove();
-          simHost.appendChild(banner);
-        },
-      });
+        this.playerEngine,
+      );
     } else {
       sqlInner.style.display = 'flex';
       simHost.style.display = 'none';
