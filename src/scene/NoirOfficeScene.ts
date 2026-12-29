@@ -2,17 +2,26 @@ import * as THREE from 'three';
 
 export type CameraFocus = 'overview' | 'computer' | 'corkboard' | 'cabinet' | 'museum';
 
+export interface MonitorScreenRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  visible: boolean;
+}
+
 export interface NoirSceneCallbacks {
   onInteract: (
     target: 'computer' | 'corkboard' | 'cabinet' | 'museum' | 'notebook' | 'postit',
   ) => void;
   onHoverLabel?: (label: string | null) => void;
   onKeyTyped?: () => void;
+  onMonitorRect?: (rect: MonitorScreenRect) => void;
 }
 
 const CAMERA_PRESETS: Record<CameraFocus, { pos: [number, number, number]; look: [number, number, number] }> = {
   overview: { pos: [0.2, 2.35, 5.0], look: [0.1, 1.35, -0.35] },
-  computer: { pos: [-0.38, 1.56, 2.02], look: [-0.38, 1.3, 0.14] },
+  computer: { pos: [-0.38, 1.66, 2.12], look: [-0.38, 1.46, 0.14] },
   corkboard: { pos: [-1.5, 2.1, 2.2], look: [-1.65, 1.95, -2.1] },
   cabinet: { pos: [2.2, 1.75, 2.55], look: [2.55, 1.2, -1.0] },
   museum: { pos: [1.35, 2.02, 1.85], look: [1.22, 1.22, 0.12] },
@@ -84,6 +93,8 @@ export class NoirOfficeScene {
   private keycapMap = new Map<string, KeycapEntry>();
   private allKeycaps: KeycapEntry[] = [];
   private screenMat: THREE.MeshStandardMaterial | null = null;
+  private screenMesh: THREE.Mesh | null = null;
+  private lastMonitorRectKey = '';
   private screenPulse = 0;
 
   private corkboardGroup = new THREE.Group();
@@ -294,66 +305,58 @@ export class NoirOfficeScene {
     neck.position.set(0, 0.2, -0.06);
     group.add(neck);
 
-    // 2. CRT Monitor shell + rear housing taper
-    const monitorFront = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.7, 0.34), chassisMat);
-    monitorFront.position.set(0, 0.58, -0.03);
+    // 2. CRT Monitor shell + rear housing taper (sized for crisp embedded HTML terminal)
+    const monitorFront = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.88, 0.34), chassisMat);
+    monitorFront.position.set(0, 0.67, -0.03);
     monitorFront.castShadow = true;
     group.add(monitorFront);
 
-    const monitorRear = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.52, 0.26), darkTrimMat);
-    monitorRear.position.set(0, 0.58, -0.28);
+    const monitorRear = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.66, 0.28), darkTrimMat);
+    monitorRear.position.set(0, 0.67, -0.29);
     group.add(monitorRear);
 
     // Top ventilation louvers
     for (let i = 0; i < 5; i++) {
-      const vent = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.015, 0.022), darkTrimMat);
-      vent.position.set(0, 0.935, -0.14 + i * 0.05);
+      const vent = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.015, 0.022), darkTrimMat);
+      vent.position.set(0, 1.115, -0.14 + i * 0.05);
       group.add(vent);
     }
 
     // Recessed inner bezel frame around screen
-    const bezelTop = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.05, 0.04), darkTrimMat);
-    bezelTop.position.set(0, 0.86, 0.145);
+    const bezelTop = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.055, 0.045), darkTrimMat);
+    bezelTop.position.set(0, 1.055, 0.145);
     group.add(bezelTop);
-    const bezelBot = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.06, 0.04), darkTrimMat);
-    bezelBot.position.set(0, 0.295, 0.145);
+    const bezelBot = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.065, 0.045), darkTrimMat);
+    bezelBot.position.set(0, 0.275, 0.145);
     group.add(bezelBot);
-    const bezelL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.61, 0.04), darkTrimMat);
-    bezelL.position.set(-0.415, 0.58, 0.145);
+    const bezelL = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.83, 0.045), darkTrimMat);
+    bezelL.position.set(-0.595, 0.67, 0.145);
     group.add(bezelL);
-    const bezelR = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.61, 0.04), darkTrimMat);
-    bezelR.position.set(0.415, 0.58, 0.145);
+    const bezelR = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.83, 0.045), darkTrimMat);
+    bezelR.position.set(0.595, 0.67, 0.145);
     group.add(bezelR);
 
-    // Monitor front control knobs & green LED
+    // Monitor front control knobs & green power LED
     const knob1 = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.025, 8), accentMetal);
     knob1.rotation.x = Math.PI / 2;
-    knob1.position.set(0.32, 0.295, 0.168);
+    knob1.position.set(0.46, 0.275, 0.17);
     group.add(knob1);
     const knob2 = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.025, 8), accentMetal);
     knob2.rotation.x = Math.PI / 2;
-    knob2.position.set(0.25, 0.295, 0.168);
+    knob2.position.set(0.39, 0.275, 0.17);
     group.add(knob2);
 
-    // Glowing terminal screen + subtle horizontal code bars
+    // Dark phosphor glass backing where the real HTML terminal projects pixel-perfectly
     this.screenMat = new THREE.MeshStandardMaterial({
-      color: 0x0a2920,
-      emissive: 0x39d996,
-      emissiveIntensity: 0.62,
-      roughness: 0.22,
+      color: 0x050d0c,
+      emissive: 0x164a38,
+      emissiveIntensity: 0.42,
+      roughness: 0.18,
     });
-    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 0.51), this.screenMat);
-    screen.position.set(0, 0.58, 0.142);
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.13, 0.72), this.screenMat);
+    screen.position.set(0, 0.67, 0.146);
     group.add(screen);
-
-    // Stylized terminal text bars on CRT (pure geometry, never readable UI)
-    const barMat = new THREE.MeshBasicMaterial({ color: 0xb8ffdf, transparent: true, opacity: 0.55 });
-    const barWidths = [0.46, 0.58, 0.34, 0.52, 0.26, 0.42];
-    barWidths.forEach((w, idx) => {
-      const bar = new THREE.Mesh(new THREE.PlaneGeometry(w, 0.024), barMat);
-      bar.position.set(-0.32 + w / 2, 0.74 - idx * 0.068, 0.145);
-      group.add(bar);
-    });
+    this.screenMesh = screen;
 
     // 3. Detailed Mechanical 3D Keyboard with individual reactive keycaps
     const kbGroup = new THREE.Group();
@@ -534,9 +537,9 @@ export class NoirOfficeScene {
     group.position.set(-0.38, 1.02, 0.14);
 
     const specs: { y: number; rotZ: number; color: number }[] = [
-      { y: 0.79, rotZ: -0.08, color: 0xf6d55c },
-      { y: 0.62, rotZ: 0.06, color: 0xf4a261 },
-      { y: 0.45, rotZ: -0.05, color: 0x80ed99 },
+      { y: 0.92, rotZ: -0.07, color: 0xf6d55c },
+      { y: 0.73, rotZ: 0.06, color: 0xf4a261 },
+      { y: 0.54, rotZ: -0.05, color: 0x80ed99 },
     ];
 
     specs.forEach((s) => {
@@ -549,7 +552,7 @@ export class NoirOfficeScene {
           roughness: 0.8,
         }),
       );
-      note.position.set(0.51, s.y, 0.16);
+      note.position.set(0.68, s.y, 0.16);
       note.rotation.z = s.rotZ;
       note.rotation.y = -0.18;
       group.add(note);
@@ -1103,7 +1106,36 @@ export class NoirOfficeScene {
     }
 
     this.renderer.render(this.scene, this.camera);
+    this.emitMonitorScreenRect();
   };
+
+  private emitMonitorScreenRect(): void {
+    if (!this.screenMesh || !this.callbacks.onMonitorRect || !this.renderer) return;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const halfW = 1.13 / 2;
+    const halfH = 0.72 / 2;
+    const tl = new THREE.Vector3(-halfW, halfH, 0);
+    const br = new THREE.Vector3(halfW, -halfH, 0);
+    this.screenMesh.localToWorld(tl);
+    this.screenMesh.localToWorld(br);
+
+    tl.project(this.camera);
+    br.project(this.camera);
+
+    const left = rect.left + ((tl.x + 1) / 2) * rect.width;
+    const top = rect.top + ((1 - tl.y) / 2) * rect.height;
+    const right = rect.left + ((br.x + 1) / 2) * rect.width;
+    const bottom = rect.top + ((1 - br.y) / 2) * rect.height;
+    const width = Math.max(0, right - left);
+    const height = Math.max(0, bottom - top);
+    const visible = width > 220 && height > 140 && tl.z < 1 && br.z < 1;
+
+    const key = `${Math.round(left)}:${Math.round(top)}:${Math.round(width)}:${Math.round(height)}:${visible}`;
+    if (key !== this.lastMonitorRectKey) {
+      this.lastMonitorRectKey = key;
+      this.callbacks.onMonitorRect({ left, top, width, height, visible });
+    }
+  }
 
   public dispose(): void {
     this.active = false;

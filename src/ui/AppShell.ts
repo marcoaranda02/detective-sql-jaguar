@@ -267,6 +267,64 @@ export class AppShell {
     this.setOfficeView(false);
   }
 
+  public syncMonitorScreenRect(rect: {
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+    visible: boolean;
+  }): void {
+    const monitorEl = this.root.querySelector('.terminal-monitor-panel') as HTMLElement | null;
+    const notebookEl = this.root.querySelector('.notebook-panel') as HTMLElement | null;
+    const postitsEl = this.root.querySelector('.postits-rack') as HTMLElement | null;
+    if (!monitorEl || !notebookEl || !postitsEl) return;
+
+    const isDesktop = window.innerWidth > 900;
+    const shellEl = this.root.querySelector('#app-shell-root');
+    const isOfficeMode = shellEl?.classList.contains('office-view') ?? false;
+
+    if (!isDesktop || isOfficeMode || !rect.visible) {
+      monitorEl.style.position = '';
+      monitorEl.style.left = '';
+      monitorEl.style.top = '';
+      monitorEl.style.width = '';
+      monitorEl.style.height = '';
+      notebookEl.style.position = '';
+      notebookEl.style.left = '';
+      notebookEl.style.top = '';
+      notebookEl.style.width = '';
+      postitsEl.style.position = '';
+      postitsEl.style.left = '';
+      postitsEl.style.top = '';
+      postitsEl.style.width = '';
+      return;
+    }
+
+    // Pixel-locked inside the physical 3D CRT monitor glass
+    monitorEl.style.position = 'fixed';
+    monitorEl.style.left = `${Math.round(rect.left)}px`;
+    monitorEl.style.top = `${Math.round(rect.top)}px`;
+    monitorEl.style.width = `${Math.round(rect.width)}px`;
+    monitorEl.style.height = `${Math.round(rect.height)}px`;
+    monitorEl.style.maxHeight = `${Math.round(rect.height)}px`;
+
+    // Detective notebook neatly on the left of the CRT monitor
+    const leftAvail = Math.max(210, Math.round(rect.left - 34));
+    notebookEl.style.position = 'fixed';
+    notebookEl.style.left = '14px';
+    notebookEl.style.top = `${Math.max(106, Math.round(rect.top))}px`;
+    notebookEl.style.width = `${Math.min(300, leftAvail)}px`;
+    notebookEl.style.maxHeight = `${Math.max(260, Math.round(window.innerHeight - Math.max(106, rect.top) - 16))}px`;
+
+    // Sticky Post-its hugging the right edge of the CRT monitor bezel
+    const rightX = Math.round(rect.left + rect.width + 24);
+    const rightAvail = Math.max(165, Math.round(window.innerWidth - rightX - 14));
+    postitsEl.style.position = 'fixed';
+    postitsEl.style.left = `${rightX}px`;
+    postitsEl.style.top = `${Math.max(106, Math.round(rect.top))}px`;
+    postitsEl.style.width = `${Math.min(220, rightAvail)}px`;
+  }
+
   public setOfficeView(officeMode: boolean): void {
     const shellEl = this.root.querySelector('#app-shell-root');
     const hudBar = this.root.querySelector('#scene-hud-bar') as HTMLElement | null;

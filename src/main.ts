@@ -85,6 +85,9 @@ async function bootstrap(): Promise<void> {
       onKeyTyped: () => {
         audio?.playKeyClick();
       },
+      onMonitorRect: (rect) => {
+        shell.syncMonitorScreenRect(rect);
+      },
     },
     progress.reducedMotion,
   );
