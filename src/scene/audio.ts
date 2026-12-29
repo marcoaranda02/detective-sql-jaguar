@@ -100,6 +100,28 @@ export class NoirAudio {
     osc.stop(now + 0.032);
   }
 
+  /** Retro dot-matrix printer burst when printing a SQL copy. */
+  public playPrinterSound(): void {
+    if (this.muted) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+
+    const now = ctx.currentTime;
+    for (let i = 0; i < 12; i++) {
+      const t = now + i * 0.055;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(620 + (i % 3) * 140, t);
+      gain.gain.setValueAtTime(0.06, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.038);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.04);
+    }
+  }
+
   public playSuccessChime(): void {
     if (this.muted) return;
     const ctx = this.ensureContext();

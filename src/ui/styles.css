@@ -1123,6 +1123,91 @@ body {
   z-index: 3;
 }
 
+/* Terminal Query History list */
+.history-list {
+  display: grid;
+  gap: 6px;
+}
+
+.history-item {
+  background: #0a140f;
+  border: 1px solid #3c5442;
+  border-radius: 2px;
+  padding: 6px 8px;
+  display: grid;
+  gap: 4px;
+}
+
+.history-item-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.7rem;
+  color: #c8a45c;
+}
+
+.history-item-sql {
+  margin: 0;
+  font-size: 0.74rem;
+  color: #9bf5ba;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Perforated green-bar continuous dot-matrix printout paper */
+.dotmatrix-paper {
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      #f2faf1 0px,
+      #f2faf1 24px,
+      #d8f0da 24px,
+      #d8f0da 48px
+    );
+  color: #16241b;
+  border: 2px solid #79a684;
+  border-left: 16px dotted #4a6b54;
+  border-right: 16px dotted #4a6b54;
+  border-radius: 4px;
+  padding: 14px 16px;
+  font-family: 'JetBrains Mono', 'Courier New', ui-monospace, monospace;
+  font-size: 0.82rem;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+}
+
+.dotmatrix-paper pre {
+  background: rgba(20, 42, 28, 0.08);
+  border: 1px dashed #4a6b54;
+  padding: 8px 10px;
+  border-radius: 3px;
+  color: #0d2215;
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin: 8px 0;
+}
+
+.dotmatrix-paper table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+  margin-top: 8px;
+}
+
+.dotmatrix-paper th,
+.dotmatrix-paper td {
+  border: 1px solid #6e9978;
+  padding: 4px 6px;
+  text-align: left;
+  color: #14261a;
+}
+
+.dotmatrix-paper th {
+  background: rgba(45, 110, 68, 0.16);
+  text-transform: uppercase;
+}
+
+
 
 
 

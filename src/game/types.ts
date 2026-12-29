@@ -90,6 +90,27 @@ export interface ValidationOutcome {
   feedback: string;
 }
 
+export interface QueryHistoryItem {
+  id: string;
+  sql: string;
+  timestamp: string;
+  levelCode: string;
+  rowCount: number;
+  columns: string[];
+  previewRows: string[][];
+  status: 'ok' | 'err';
+}
+
+export interface SavedPrintout {
+  id: string;
+  title: string;
+  sql: string;
+  timestamp: string;
+  levelCode: string;
+  columns: string[];
+  rows: string[][];
+}
+
 export interface PlayerProgress {
   completedLevels: string[];
   currentLevelId: string;
@@ -103,6 +124,10 @@ export interface PlayerProgress {
   failedAttempts: Record<string, number>;
   /** Chapter exam scores: chapter -> best percentage (0..100). */
   examScores: Record<number, number>;
+  /** Executed SQL query history (newest first). */
+  queryHistory: QueryHistoryItem[];
+  /** Physical printouts collected from the 3D printer and stored in the 3D briefcase. */
+  portfolioPrintouts: SavedPrintout[];
   muted: boolean;
   reducedMotion: boolean;
 }

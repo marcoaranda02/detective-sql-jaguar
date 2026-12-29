@@ -41,6 +41,13 @@ async function bootstrap(): Promise<void> {
     onFocusCamera: (focus) => {
       scene3d?.focusCamera(focus);
     },
+    onPrintRequested: () => {
+      audio?.playPrinterSound();
+      scene3d?.triggerPrintPaper();
+    },
+    onPrintCollected: () => {
+      scene3d?.clearPrintedPaper();
+    },
     onMuteChanged: (muted) => {
       audio?.setMuted(muted);
     },
@@ -73,6 +80,10 @@ async function bootstrap(): Promise<void> {
           shell.revealNextHint();
         } else if (target === 'folder') {
           shell.openCaseFolder();
+        } else if (target === 'printer') {
+          shell.openPrinterTray();
+        } else if (target === 'briefcase') {
+          shell.openBriefcase();
         } else if (target === 'corkboard') {
           shell.openTablero();
         } else if (target === 'cabinet') {

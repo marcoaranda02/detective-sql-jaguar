@@ -1,6 +1,14 @@
 import * as THREE from 'three';
 
-export type CameraFocus = 'overview' | 'computer' | 'notebook' | 'corkboard' | 'cabinet' | 'museum';
+export type CameraFocus =
+  | 'overview'
+  | 'computer'
+  | 'notebook'
+  | 'printer'
+  | 'briefcase'
+  | 'corkboard'
+  | 'cabinet'
+  | 'museum';
 
 export interface MonitorScreenRect {
   left: number;
@@ -12,7 +20,16 @@ export interface MonitorScreenRect {
 
 export interface NoirSceneCallbacks {
   onInteract: (
-    target: 'computer' | 'corkboard' | 'cabinet' | 'museum' | 'notebook' | 'postit' | 'folder',
+    target:
+      | 'computer'
+      | 'corkboard'
+      | 'cabinet'
+      | 'museum'
+      | 'notebook'
+      | 'postit'
+      | 'folder'
+      | 'printer'
+      | 'briefcase',
   ) => void;
   onHoverLabel?: (label: string | null) => void;
   onKeyTyped?: () => void;
@@ -20,9 +37,11 @@ export interface NoirSceneCallbacks {
 }
 
 const CAMERA_PRESETS: Record<CameraFocus, { pos: [number, number, number]; look: [number, number, number] }> = {
-  overview: { pos: [0.2, 2.35, 5.0], look: [0.1, 1.35, -0.35] },
+  overview: { pos: [0.1, 2.35, 5.15], look: [0.0, 1.32, -0.35] },
   computer: { pos: [-0.38, 1.66, 2.12], look: [-0.38, 1.46, 0.14] },
   notebook: { pos: [-1.14, 1.84, 1.04], look: [-1.14, 1.04, 0.54] },
+  printer: { pos: [-1.42, 1.85, 1.02], look: [-2.55, 1.24, -0.35] },
+  briefcase: { pos: [1.42, 1.52, 1.88], look: [2.42, 0.72, 0.52] },
   corkboard: { pos: [-1.5, 2.1, 2.2], look: [-1.65, 1.95, -2.1] },
   cabinet: { pos: [2.2, 1.75, 2.55], look: [2.55, 1.2, -1.0] },
   museum: { pos: [1.35, 2.02, 1.85], look: [1.22, 1.22, 0.12] },
@@ -101,6 +120,12 @@ export class NoirOfficeScene {
   private corkboardGroup = new THREE.Group();
   private evidenceCount = 0;
 
+  // 3D Dot-Matrix Printer & animated paper sheet state
+  private printerPaperGroup: THREE.Group | null = null;
+  private printerLedMat: THREE.MeshStandardMaterial | null = null;
+  private printerHasPaper = false;
+  private printerPaperProgress = 0;
+
   constructor(container: HTMLElement, callbacks: NoirSceneCallbacks, reducedMotion = false) {
     this.container = container;
     this.callbacks = callbacks;
@@ -137,6 +162,8 @@ export class NoirOfficeScene {
     this.buildComputer();
     this.buildNotebook();
     this.buildMonitorPostIts();
+    this.buildPrinter();
+    this.buildBriefcase();
     this.buildCorkboard();
     this.buildFilingCabinet();
     this.buildMuseumDiorama();
@@ -614,6 +641,151 @@ export class NoirOfficeScene {
     this.scene.add(group);
   }
 
+  /**
+   * Physical 3D Steampunk / Dot-Matrix Printer on a wooden side stand.
+   * When a query is printed, a green-bar paper sheet physically slides out of the slot.
+   */
+  private buildPrinter(): void {
+    const group = new THREE.Group();
+    group.position.set(-2.55, 0, -0.35);
+    group.rotation.y = 0.42;
+
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x332218, roughness: 0.78 });
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x2a313d, roughness: 0.55, metalness: 0.25 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4aa55, metalness: 0.72, roughness: 0.3 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x121720, roughness: 0.7 });
+
+    // Wooden printer stand
+    const stand = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.96, 0.72), woodMat);
+    stand.position.set(0, 0.48, 0);
+    stand.castShadow = true;
+    stand.receiveShadow = true;
+    group.add(stand);
+
+    // Printer main body
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.26, 0.54), bodyMat);
+    base.position.set(0, 1.09, 0);
+    base.castShadow = true;
+    group.add(base);
+
+    // Dark paper slot & roller platen
+    const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.62, 10), darkMat);
+    roller.rotation.z = Math.PI / 2;
+    roller.position.set(0, 1.24, -0.05);
+    group.add(roller);
+
+    // Brass manual paper-feed knob on the right side
+    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.05, 8), brassMat);
+    knob.rotation.z = Math.PI / 2;
+    knob.position.set(0.42, 1.22, -0.05);
+    group.add(knob);
+
+    // Brass nameplate strip on front
+    const frontStrip = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.035, 0.015), brassMat);
+    frontStrip.position.set(-0.04, 1.12, 0.275);
+    group.add(frontStrip);
+
+    // Status LED (pulses amber/jade when a printout is waiting to be picked up)
+    this.printerLedMat = new THREE.MeshStandardMaterial({
+      color: 0x4ee1a0,
+      emissive: 0x165e40,
+      emissiveIntensity: 0.6,
+    });
+    const led = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), this.printerLedMat);
+    led.position.set(0.3, 1.12, 0.276);
+    group.add(led);
+
+    // Animated 3D printed sheet emerging from the roller
+    const paperGroup = new THREE.Group();
+    paperGroup.position.set(0, 1.24, 0.06);
+    paperGroup.visible = false;
+
+    const sheet = new THREE.Mesh(
+      new THREE.BoxGeometry(0.48, 0.42, 0.008),
+      new THREE.MeshStandardMaterial({ color: 0xecf7ea, roughness: 0.85 }),
+    );
+    sheet.position.set(0, 0.16, 0);
+    sheet.rotation.x = 0.22;
+    paperGroup.add(sheet);
+
+    // Classic green-bar ink stripes on the 3D sheet
+    const stripeMat = new THREE.MeshBasicMaterial({ color: 0x62b587 });
+    for (let i = 0; i < 6; i++) {
+      const bar = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.018), stripeMat);
+      bar.position.set(0, 0.03 + i * 0.055, 0.008 + i * 0.012);
+      bar.rotation.x = 0.22;
+      paperGroup.add(bar);
+    }
+
+    group.add(paperGroup);
+    this.printerPaperGroup = paperGroup;
+
+    this.tagInteractable(group, 'printer', 'Impresora 3D · Recoger copia impresa');
+    this.scene.add(group);
+  }
+
+  public triggerPrintPaper(): void {
+    this.printerHasPaper = true;
+    this.printerPaperProgress = this.reducedMotion ? 1 : 0.05;
+    if (this.printerPaperGroup) {
+      this.printerPaperGroup.visible = true;
+    }
+  }
+
+  public clearPrintedPaper(): void {
+    this.printerHasPaper = false;
+    this.printerPaperProgress = 0;
+    if (this.printerPaperGroup) {
+      this.printerPaperGroup.visible = false;
+    }
+  }
+
+  /**
+   * Physical 3D Detective Leather & Brass Briefcase ("Portafolio") for storing printed queries.
+   */
+  private buildBriefcase(): void {
+    const group = new THREE.Group();
+    group.position.set(2.42, 0, 0.52);
+    group.rotation.y = -0.45;
+
+    const stoolMat = new THREE.MeshStandardMaterial({ color: 0x2b1d14, roughness: 0.82 });
+    const leatherMat = new THREE.MeshStandardMaterial({ color: 0x4e2a18, roughness: 0.65 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4aa55, metalness: 0.75, roughness: 0.28 });
+
+    // Small side stool holding the briefcase at comfortable click height
+    const stoolTop = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.08, 0.56), stoolMat);
+    stoolTop.position.set(0, 0.48, 0);
+    stoolTop.castShadow = true;
+    group.add(stoolTop);
+    const stoolBase = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.44, 0.44), stoolMat);
+    stoolBase.position.set(0, 0.22, 0);
+    group.add(stoolBase);
+
+    // Leather briefcase standing upright on the stool
+    const caseBody = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.44, 0.18), leatherMat);
+    caseBody.position.set(0, 0.74, 0);
+    caseBody.castShadow = true;
+    group.add(caseBody);
+
+    // Top handle
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.016, 6, 12, Math.PI), leatherMat);
+    handle.position.set(0, 0.96, 0);
+    group.add(handle);
+
+    // Two brass clasps & corner trims
+    [-0.18, 0.18].forEach((cx) => {
+      const clasp = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.055, 0.025), brassMat);
+      clasp.position.set(cx, 0.86, 0.095);
+      group.add(clasp);
+    });
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.69, 0.025, 0.19), brassMat);
+    strap.position.set(0, 0.86, 0);
+    group.add(strap);
+
+    this.tagInteractable(group, 'briefcase', 'Portafolio 3D · Copias guardadas para reusar');
+    this.scene.add(group);
+  }
+
   private buildCorkboard(): void {
     const boardGroup = new THREE.Group();
     boardGroup.position.set(-1.65, 2.05, -2.42);
@@ -1016,7 +1188,16 @@ export class NoirOfficeScene {
 
   private tagInteractable(
     root: THREE.Object3D,
-    target: 'computer' | 'corkboard' | 'cabinet' | 'museum' | 'notebook' | 'postit' | 'folder',
+    target:
+      | 'computer'
+      | 'corkboard'
+      | 'cabinet'
+      | 'museum'
+      | 'notebook'
+      | 'postit'
+      | 'folder'
+      | 'printer'
+      | 'briefcase',
     label: string,
   ): void {
     root.traverse((obj) => {
@@ -1074,7 +1255,9 @@ export class NoirOfficeScene {
         | 'museum'
         | 'notebook'
         | 'postit'
-        | 'folder';
+        | 'folder'
+        | 'printer'
+        | 'briefcase';
       if (target === 'postit' || target === 'folder') {
         this.focusCamera('computer');
       } else {
@@ -1155,6 +1338,29 @@ export class NoirOfficeScene {
           }
         }
         this.rainDrops.geometry.attributes.position.needsUpdate = true;
+      }
+    }
+
+    // Animate 3D printer paper emerging from slot & pulsing LED when ready
+    if (this.printerPaperGroup && this.printerHasPaper) {
+      if (this.printerPaperProgress < 1) {
+        this.printerPaperProgress = this.reducedMotion
+          ? 1
+          : Math.min(1, this.printerPaperProgress + 0.025);
+      }
+      this.printerPaperGroup.position.y = 1.06 + this.printerPaperProgress * 0.24;
+      this.printerPaperGroup.scale.y = Math.max(0.15, this.printerPaperProgress);
+    }
+    if (this.printerLedMat) {
+      if (this.printerHasPaper) {
+        const pulse = this.reducedMotion ? 1.3 : 0.9 + Math.sin(now * 0.008) * 0.6;
+        this.printerLedMat.color.setHex(0xf6c453);
+        this.printerLedMat.emissive.setHex(0xf6c453);
+        this.printerLedMat.emissiveIntensity = pulse;
+      } else {
+        this.printerLedMat.color.setHex(0x4ee1a0);
+        this.printerLedMat.emissive.setHex(0x165e40);
+        this.printerLedMat.emissiveIntensity = 0.55;
       }
     }
 

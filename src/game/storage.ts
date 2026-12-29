@@ -12,6 +12,8 @@ export function defaultProgress(): PlayerProgress {
     completedVariants: {},
     failedAttempts: {},
     examScores: {},
+    queryHistory: [],
+    portfolioPrintouts: [],
     muted: false,
     reducedMotion:
       typeof window !== 'undefined' &&

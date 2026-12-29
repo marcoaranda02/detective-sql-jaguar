@@ -2,7 +2,7 @@ import { createSqlEngine, type SqlEngine } from '../db/engine';
 import { MySqlCompatError, type QueryResult } from '../db/mysql';
 import { CHAPTER_1_EPILOGUE, CHAPTER_1_LEVELS } from '../game/levels/chapter1';
 import { loadProgress, resetProgress, saveProgress, todayIsoDate } from '../game/storage';
-import type { LevelDefinition, PlayerProgress } from '../game/types';
+import type { LevelDefinition, PlayerProgress, QueryHistoryItem, SavedPrintout } from '../game/types';
 import { validateLevelExecution } from '../game/validator';
 import { SqlEditorPanel } from './EditorPanel';
 import { renderSimulatedWidget } from './InteractiveWidgets';
@@ -57,7 +57,11 @@ export interface AppShellCallbacks {
   onLevelChanged?: (level: LevelDefinition) => void;
   onEvidenceUnlocked?: (level: LevelDefinition, totalCompleted: number) => void;
   onOpenModal?: (modal: 'archivero' | 'tablero' | 'acerca' | 'epilogo' | null) => void;
-  onFocusCamera?: (focus: 'overview' | 'computer' | 'notebook' | 'corkboard' | 'cabinet' | 'museum') => void;
+  onFocusCamera?: (
+    focus: 'overview' | 'computer' | 'notebook' | 'printer' | 'briefcase' | 'corkboard' | 'cabinet' | 'museum',
+  ) => void;
+  onPrintRequested?: () => void;
+  onPrintCollected?: () => void;
   onMuteChanged?: (muted: boolean) => void;
   onReducedMotionChanged?: (reduced: boolean) => void;
 }
@@ -79,6 +83,8 @@ export class AppShell {
   private modalBackdropEl!: HTMLElement;
   private modalTitleEl!: HTMLElement;
   private modalBodyEl!: HTMLElement;
+  private pendingPrintout: SavedPrintout | null = null;
+  private historyViewOpen = false;
 
   constructor(root: HTMLElement, levels: LevelDefinition[] = CHAPTER_1_LEVELS, callbacks: AppShellCallbacks = {}) {
     this.root = root;
@@ -108,6 +114,8 @@ export class AppShell {
           <div class="topbar-actions">
             <button class="progress-pill" id="progress-pill" type="button" title="Abrir Expediente de Casos (Cap. 0–6)" style="cursor:pointer;">📂 0 / ${this.levels.length}</button>
             <button class="btn btn-amber" id="btn-notebook" type="button" aria-pressed="false">📓 Asomarse a la libreta</button>
+            <button class="btn" id="btn-printer" type="button" title="Ir a la Impresora 3D física">🖨️ Impresora</button>
+            <button class="btn" id="btn-briefcase" type="button" title="Abrir Portafolio 3D de copias guardadas">💼 Portafolio (${this.progress.portfolioPrintouts.length})</button>
             <button class="btn" id="btn-toggle-3d" type="button">Oficina 3D</button>
             <button class="btn btn-primary" id="btn-mastery" type="button">Dominio / Examen</button>
             <button class="btn" id="btn-archivero" type="button">Archivero</button>
@@ -125,6 +133,8 @@ export class AppShell {
             <div class="ide-titlebar">
               <span id="right-panel-title" class="ide-title-text">╔═[ MYSQL-IDE v1.4 · PUERTO BRUMA ]═╗</span>
               <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                <button class="btn ide-btn" id="btn-history" type="button" title="Ver historial de consultas e imprimir">[HIST]</button>
+                <button class="btn ide-btn" id="btn-print-last" type="button" title="Imprimir última consulta en la Impresora 3D">[🖨️]</button>
                 <button class="btn ide-btn" id="btn-reset-db" type="button" title="Reiniciar base de datos del nivel">[RST]</button>
                 <button class="btn ide-btn ide-btn-run" id="btn-run-sql" type="button" title="Enter o Ctrl/Cmd+Enter para ejecutar; Shift+Enter para nueva línea">[ENTER] EJECUTAR</button>
                 <button class="btn ide-btn ide-btn-next" id="btn-next-level" type="button" style="display:none;">[SIG →]</button>
@@ -141,7 +151,7 @@ export class AppShell {
             <div id="sim-widget-host" style="display:none;"></div>
             <div class="ide-statusbar" aria-hidden="true">
               <span>SYS: SQL-WASM</span>
-              <span>ENTER=RUN · SHIFT+ENTER=NL</span>
+              <span>ENTER=RUN · [HIST]=HISTORIAL</span>
               <span>CRT: 60Hz</span>
             </div>
           </section>
@@ -154,6 +164,8 @@ export class AppShell {
       <div class="scene-hud-bar" id="scene-hud-bar" style="display:none;" aria-label="Controles de cámara 3D">
         <button class="btn" data-cam="overview" type="button">Vista general</button>
         <button class="btn btn-primary" data-cam="computer" type="button">Computadora (SQL)</button>
+        <button class="btn" data-cam="printer" type="button">🖨️ Impresora</button>
+        <button class="btn" data-cam="briefcase" type="button">💼 Portafolio</button>
         <button class="btn" data-cam="corkboard" type="button">Tablero</button>
         <button class="btn" data-cam="cabinet" type="button">Archivero</button>
         <button class="btn" data-cam="museum" type="button">Maqueta Museo</button>
@@ -184,9 +196,13 @@ export class AppShell {
 
     this.root.querySelector('#btn-run-sql')!.addEventListener('click', () => this.handleRunSql());
     this.root.querySelector('#btn-reset-db')!.addEventListener('click', () => this.resetCurrentDb());
+    this.root.querySelector('#btn-history')!.addEventListener('click', () => this.toggleHistoryView());
+    this.root.querySelector('#btn-print-last')!.addEventListener('click', () => this.printLatestQuery());
     this.nextBtnEl.addEventListener('click', () => this.goToNextLevel());
     this.progressPillEl.addEventListener('click', () => this.openCaseFolder());
 
+    this.root.querySelector('#btn-printer')!.addEventListener('click', () => this.openPrinterTray());
+    this.root.querySelector('#btn-briefcase')!.addEventListener('click', () => this.openBriefcase());
     this.root.querySelector('#btn-mastery')!.addEventListener('click', () => this.openMastery());
     this.root.querySelector('#btn-archivero')!.addEventListener('click', () => this.openArchivero());
     this.root.querySelector('#btn-tablero')!.addEventListener('click', () => this.openTablero());
@@ -235,9 +251,18 @@ export class AppShell {
 
     this.root.querySelectorAll<HTMLButtonElement>('#scene-hud-bar [data-cam]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const cam = btn.dataset.cam as 'overview' | 'computer' | 'corkboard' | 'cabinet' | 'museum';
+        const cam = btn.dataset.cam as
+          | 'overview'
+          | 'computer'
+          | 'printer'
+          | 'briefcase'
+          | 'corkboard'
+          | 'cabinet'
+          | 'museum';
         this.callbacks.onFocusCamera?.(cam);
         if (cam === 'computer') this.setOfficeView(false);
+        if (cam === 'printer') this.openPrinterTray();
+        if (cam === 'briefcase') this.openBriefcase();
         if (cam === 'corkboard') this.openTablero();
         if (cam === 'cabinet') this.openArchivero();
       });
@@ -458,6 +483,7 @@ export class AppShell {
     try {
       result = this.playerEngine.execute(sql);
     } catch (err) {
+      this.recordQueryHistory(level.code, sql, null, 'err');
       if (err instanceof MySqlCompatError) {
         this.showFeedback('err', `${err.message} — Pista: ${err.hint}`);
       } else {
@@ -466,6 +492,8 @@ export class AppShell {
       return;
     }
 
+    this.historyViewOpen = false;
+    this.recordQueryHistory(level.code, sql, result, 'ok');
     this.renderResults(result);
 
     // Exploratory commands (SHOW TABLES / DESCRIBE) don't fail the level
@@ -765,6 +793,259 @@ export class AppShell {
     this.feedbackEl.textContent = '';
   }
 
+  private recordQueryHistory(
+    levelCode: string,
+    sql: string,
+    res: QueryResult | null,
+    status: 'ok' | 'err',
+  ): void {
+    const clean = sql.trim();
+    if (!clean) return;
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const timestamp = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+
+    const entry: QueryHistoryItem = {
+      id: `q-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      sql: clean,
+      timestamp,
+      levelCode,
+      rowCount: res?.totalRows ?? 0,
+      columns: res?.columns ?? [],
+      previewRows: (res?.rows ?? [])
+        .slice(0, 15)
+        .map((r) => r.map((c) => (c === null ? 'NULL' : String(c)))),
+      status,
+    };
+
+    this.progress.queryHistory = [entry, ...(this.progress.queryHistory ?? [])].slice(0, 50);
+    saveProgress(this.progress);
+  }
+
+  private toggleHistoryView(): void {
+    this.historyViewOpen = !this.historyViewOpen;
+    if (!this.historyViewOpen) {
+      this.resultsEl.innerHTML =
+        '<div class="results-meta">&gt; READY. Escribe SQL o <code>SHOW TABLES;</code> y pulsa ENTER.</div>';
+      return;
+    }
+
+    const items = this.progress.queryHistory ?? [];
+    if (items.length === 0) {
+      this.resultsEl.innerHTML =
+        '<div class="results-meta">&gt; HISTORIAL VACÍO. Ejecuta alguna consulta SQL para registrarla aquí.</div>';
+      return;
+    }
+
+    const listHtml = items
+      .map(
+        (it) => `
+        <div class="history-item">
+          <div class="history-item-head">
+            <span>[${escapeHtml(it.levelCode)}] ${escapeHtml(it.timestamp)} · ${it.status === 'ok' ? `${it.rowCount} fila(s)` : 'ERROR'}</span>
+            <div style="display:flex; gap:4px;">
+              <button type="button" class="btn ide-btn" data-hist-load="${it.id}">[CARGAR]</button>
+              <button type="button" class="btn ide-btn ide-btn-next" data-hist-print="${it.id}">[🖨️ IMPRIMIR]</button>
+            </div>
+          </div>
+          <pre class="history-item-sql">${escapeHtml(it.sql)}</pre>
+        </div>`,
+      )
+      .join('');
+
+    this.resultsEl.innerHTML = `
+      <div class="results-meta">&gt; HISTORIAL DE CONSULTAS (${items.length}) — Elige cargar o enviar a la Impresora 3D:</div>
+      <div class="history-list">${listHtml}</div>
+    `;
+
+    this.resultsEl.querySelectorAll<HTMLButtonElement>('[data-hist-load]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const item = items.find((i) => i.id === btn.dataset.histLoad);
+        if (item) {
+          this.editor.setValue(item.sql);
+          this.editor.focus();
+          this.historyViewOpen = false;
+          this.showFeedback('warn', `Consulta de ${item.timestamp} cargada en el editor.`);
+        }
+      });
+    });
+
+    this.resultsEl.querySelectorAll<HTMLButtonElement>('[data-hist-print]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const item = items.find((i) => i.id === btn.dataset.histPrint);
+        if (item) this.sendHistoryItemToPrinter(item);
+      });
+    });
+  }
+
+  private printLatestQuery(): void {
+    const latest = (this.progress.queryHistory ?? [])[0];
+    if (!latest) {
+      this.showFeedback('warn', 'Ejecuta primero una consulta SQL antes de mandarla a la impresora.');
+      return;
+    }
+    this.sendHistoryItemToPrinter(latest);
+  }
+
+  private sendHistoryItemToPrinter(item: QueryHistoryItem): void {
+    this.pendingPrintout = {
+      id: `pr-${Date.now()}`,
+      title: `Copia [${item.levelCode}] · ${item.timestamp}`,
+      sql: item.sql,
+      timestamp: item.timestamp,
+      levelCode: item.levelCode,
+      columns: item.columns,
+      rows: item.previewRows,
+    };
+
+    const printerBtn = this.root.querySelector('#btn-printer') as HTMLButtonElement | null;
+    if (printerBtn) {
+      printerBtn.classList.add('btn-amber');
+      printerBtn.textContent = '🖨️ Recoger papel (1)';
+    }
+
+    this.callbacks.onPrintRequested?.();
+    this.showFeedback(
+      'ok',
+      '🖨️ ¡Imprimiendo copia en la Impresora 3D! Dirígete a la impresora física (o pulsa «🖨️ Recoger papel») para inspeccionarla y guardarla en tu Portafolio.',
+    );
+  }
+
+  private updateBriefcaseButton(): void {
+    const btn = this.root.querySelector('#btn-briefcase');
+    if (btn) {
+      btn.textContent = `💼 Portafolio (${this.progress.portfolioPrintouts.length})`;
+    }
+  }
+
+  public openPrinterTray(): void {
+    this.callbacks.onFocusCamera?.('printer');
+    this.modalTitleEl.textContent = '🖨️ Impresora física de matriz de puntos';
+
+    if (!this.pendingPrintout) {
+      this.modalBodyEl.innerHTML = `
+        <p style="color:var(--text-muted); margin-top:0;">
+          La bandeja de la impresora está vacía. Ejecuta una consulta en la terminal Steampunk y pulsa <strong>[🖨️]</strong> o abre <strong>[HIST]</strong> para imprimir una copia física.
+        </p>
+        <button type="button" class="btn btn-primary" id="pr-back-pc">💻 Volver a la computadora</button>
+      `;
+      this.modalBodyEl.querySelector('#pr-back-pc')?.addEventListener('click', () => {
+        this.closeModal();
+        this.callbacks.onFocusCamera?.('computer');
+      });
+      this.modalBackdropEl.classList.add('open');
+      return;
+    }
+
+    const p = this.pendingPrintout;
+    this.modalBodyEl.innerHTML = `
+      <p style="margin-top:0; font-size:0.86rem; color:var(--amber);">
+        Has recogido la hoja recién salida de la impresora. Obsérvala y guárdala en tu Portafolio físico para reusarla después:
+      </p>
+      ${renderDotMatrixPaperHtml(p)}
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:14px;">
+        <button type="button" class="btn btn-primary" id="pr-save-briefcase">💼 Guardar en el Portafolio</button>
+        <button type="button" class="btn btn-amber" id="pr-reuse">📋 Cargar SQL en la terminal</button>
+        <button type="button" class="btn btn-danger" id="pr-discard">Descartar hoja</button>
+      </div>
+    `;
+
+    const clearPrinterTray = () => {
+      this.pendingPrintout = null;
+      const printerBtn = this.root.querySelector('#btn-printer') as HTMLButtonElement | null;
+      if (printerBtn) {
+        printerBtn.classList.remove('btn-amber');
+        printerBtn.textContent = '🖨️ Impresora';
+      }
+      this.callbacks.onPrintCollected?.();
+    };
+
+    this.modalBodyEl.querySelector('#pr-save-briefcase')?.addEventListener('click', () => {
+      this.progress.portfolioPrintouts = [p, ...(this.progress.portfolioPrintouts ?? [])];
+      saveProgress(this.progress);
+      this.updateBriefcaseButton();
+      clearPrinterTray();
+      this.openBriefcase();
+    });
+
+    this.modalBodyEl.querySelector('#pr-reuse')?.addEventListener('click', () => {
+      this.editor.setValue(p.sql);
+      this.closeModal();
+      this.setOfficeView(false);
+      this.callbacks.onFocusCamera?.('computer');
+      this.editor.focus();
+    });
+
+    this.modalBodyEl.querySelector('#pr-discard')?.addEventListener('click', () => {
+      clearPrinterTray();
+      this.closeModal();
+      this.callbacks.onFocusCamera?.('computer');
+    });
+
+    this.modalBackdropEl.classList.add('open');
+  }
+
+  public openBriefcase(): void {
+    this.callbacks.onFocusCamera?.('briefcase');
+    const saved = this.progress.portfolioPrintouts ?? [];
+    this.modalTitleEl.textContent = `💼 Portafolio físico del detective (${saved.length} copia${saved.length === 1 ? '' : 's'})`;
+
+    if (saved.length === 0) {
+      this.modalBodyEl.innerHTML = `
+        <p style="color:var(--text-muted); margin-top:0;">
+          Tu Portafolio todavía no tiene copias impresas. Imprime una consulta desde la terminal (<strong>[HIST]</strong> o <strong>[🖨️]</strong>), ve a la <strong>Impresora 3D</strong> a recoger el papel y guárdalo aquí para reusarlo en cualquier nivel.
+        </p>
+        <button type="button" class="btn btn-primary" id="bf-back-pc">💻 Volver a la computadora</button>
+      `;
+      this.modalBodyEl.querySelector('#bf-back-pc')?.addEventListener('click', () => {
+        this.closeModal();
+        this.callbacks.onFocusCamera?.('computer');
+      });
+      this.modalBackdropEl.classList.add('open');
+      return;
+    }
+
+    const cards = saved
+      .map(
+        (p) => `
+        <div style="margin-bottom:14px;">
+          ${renderDotMatrixPaperHtml(p)}
+          <div style="display:flex; gap:8px; margin-top:6px;">
+            <button type="button" class="btn btn-primary" data-bf-reuse="${p.id}">📋 Reusar en terminal</button>
+            <button type="button" class="btn btn-danger" data-bf-del="${p.id}">Retirar del portafolio</button>
+          </div>
+        </div>`,
+      )
+      .join('');
+
+    this.modalBodyEl.innerHTML = cards;
+
+    this.modalBodyEl.querySelectorAll<HTMLButtonElement>('[data-bf-reuse]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const found = saved.find((s) => s.id === btn.dataset.bfReuse);
+        if (found) {
+          this.editor.setValue(found.sql);
+          this.closeModal();
+          this.setOfficeView(false);
+          this.callbacks.onFocusCamera?.('computer');
+          this.editor.focus();
+          this.showFeedback('ok', `Copia «${found.title}» cargada desde el Portafolio.`);
+        }
+      });
+    });
+
+    this.modalBodyEl.querySelectorAll<HTMLButtonElement>('[data-bf-del]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.progress.portfolioPrintouts = saved.filter((s) => s.id !== btn.dataset.bfDel);
+        saveProgress(this.progress);
+        this.updateBriefcaseButton();
+        this.openBriefcase();
+      });
+    });
+
+    this.modalBackdropEl.classList.add('open');
+  }
+
   public openCaseFolder(): void {
     const chapterTitles: Record<number, string> = {
       0: 'Nivel 0 — Fundamentos de bases de datos',
@@ -906,6 +1187,26 @@ export class AppShell {
     this.modalBackdropEl.classList.remove('open');
     this.callbacks.onOpenModal?.(null);
   }
+}
+
+function renderDotMatrixPaperHtml(p: SavedPrintout): string {
+  const tableHtml =
+    p.columns.length > 0
+      ? `<table><thead><tr>${p.columns.map((c) => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead><tbody>${p.rows
+          .map((r) => `<tr>${r.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`)
+          .join('')}</tbody></table>`
+      : '<div style="font-size:0.76rem; opacity:0.75;">(Sin filas devueltas)</div>';
+
+  return `
+    <article class="dotmatrix-paper">
+      <div style="display:flex; justify-content:space-between; font-weight:700; border-bottom:1px solid #4a6b54; padding-bottom:4px;">
+        <span>PUERTO BRUMA · COPIA IMPRESA [${escapeHtml(p.levelCode)}]</span>
+        <span>${escapeHtml(p.timestamp)}</span>
+      </div>
+      <pre>${escapeHtml(p.sql)}</pre>
+      ${tableHtml}
+    </article>
+  `;
 }
 
 function escapeHtml(s: string): string {
