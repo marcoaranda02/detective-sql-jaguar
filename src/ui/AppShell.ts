@@ -190,6 +190,11 @@ export class AppShell {
     this.modalBackdropEl.addEventListener('click', (e) => {
       if (e.target === this.modalBackdropEl) this.closeModal();
     });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.modalBackdropEl.classList.contains('open')) {
+        this.closeModal();
+      }
+    });
 
     const toggle3dBtn = this.root.querySelector('#btn-toggle-3d') as HTMLButtonElement;
     toggle3dBtn.addEventListener('click', () => {
