@@ -129,7 +129,7 @@ export class AppShell {
               <strong id="right-panel-title" style="font-size:0.88rem; color: var(--jade);">Monitor CRT · Terminal MySQL</strong>
               <div style="display:flex; gap:6px; flex-wrap:wrap;">
                 <button class="btn" id="btn-reset-db" type="button" title="Reiniciar base de datos del nivel">Reiniciar BD</button>
-                <button class="btn btn-primary" id="btn-run-sql" type="button">Ejecutar (Ctrl+Enter)</button>
+                <button class="btn btn-primary" id="btn-run-sql" type="button" title="Enter o Ctrl/Cmd+Enter para ejecutar; Shift+Enter para nueva línea">Ejecutar (Enter)</button>
                 <button class="btn btn-amber" id="btn-next-level" type="button" style="display:none;">Siguiente nivel →</button>
               </div>
             </div>

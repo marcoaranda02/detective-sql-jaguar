@@ -20,9 +20,23 @@ export class SqlEditorPanel {
     const runKeymap = Prec.highest(
       keymap.of([
         {
+          key: 'Enter',
+          run: () => {
+            onRun();
+            return true;
+          },
+        },
+        {
           key: 'Mod-Enter',
           run: () => {
             onRun();
+            return true;
+          },
+        },
+        {
+          key: 'Shift-Enter',
+          run: (view) => {
+            view.dispatch(view.state.replaceSelection('\n'));
             return true;
           },
         },
@@ -40,7 +54,7 @@ export class SqlEditorPanel {
         oneDark,
         runKeymap,
         keymap.of([...defaultKeymap, ...historyKeymap]),
-        placeholder('Escribe tu consulta MySQL aquí... (Ctrl/Cmd + Enter para ejecutar)'),
+        placeholder('Escribe tu consulta MySQL aquí... (Enter para ejecutar, Shift+Enter nueva línea)'),
         EditorView.theme({
           '&': {
             fontSize: '14px',
