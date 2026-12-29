@@ -833,20 +833,37 @@ body {
     overflow-y: auto;
   }
 
-  /* Detective spiral notebook on the left */
+  /* Detective spiral notebook: hidden by default on desktop until player leans in */
   .notebook-panel {
-    max-height: 62vh;
+    max-height: 76vh;
     overflow-y: auto;
-    background: rgba(245, 236, 214, 0.95);
+    background: rgba(247, 239, 219, 0.97);
     color: #1f1b16;
     border: 2px solid #8a6d43;
-    border-left: 10px dashed #4a3520;
-    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.48);
-    padding: 13px;
+    border-left: 12px dashed #4a3520;
+    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.65);
+    padding: 16px;
+    z-index: 22;
   }
 
   .notebook-panel.collapsed {
     display: none;
+  }
+
+  /* When leaning over the physical 3D notebook, hide monitor overlay and center the notepad */
+  .app-shell.notebook-reading .terminal-monitor-panel,
+  .app-shell.notebook-reading .postits-rack {
+    display: none;
+  }
+
+  .app-shell.notebook-reading .notebook-panel {
+    position: fixed !important;
+    left: 50% !important;
+    top: 52% !important;
+    transform: translate(-50%, -50%);
+    width: min(520px, 90vw) !important;
+    max-height: 78vh !important;
+    display: flex;
   }
 
   .notebook-panel .level-tag {

@@ -57,7 +57,7 @@ export interface AppShellCallbacks {
   onLevelChanged?: (level: LevelDefinition) => void;
   onEvidenceUnlocked?: (level: LevelDefinition, totalCompleted: number) => void;
   onOpenModal?: (modal: 'archivero' | 'tablero' | 'acerca' | 'epilogo' | null) => void;
-  onFocusCamera?: (focus: 'overview' | 'computer' | 'corkboard' | 'cabinet' | 'museum') => void;
+  onFocusCamera?: (focus: 'overview' | 'computer' | 'notebook' | 'corkboard' | 'cabinet' | 'museum') => void;
   onMuteChanged?: (muted: boolean) => void;
   onReducedMotionChanged?: (reduced: boolean) => void;
 }
@@ -107,7 +107,7 @@ export class AppShell {
           </div>
           <div class="topbar-actions">
             <button class="progress-pill" id="progress-pill" type="button" title="Abrir Expediente de Casos (Cap. 0–6)" style="cursor:pointer;">📂 0 / ${this.levels.length}</button>
-            <button class="btn btn-amber" id="btn-notebook" type="button" aria-pressed="true">📓 Libreta</button>
+            <button class="btn btn-amber" id="btn-notebook" type="button" aria-pressed="false">📓 Asomarse a la libreta</button>
             <button class="btn" id="btn-toggle-3d" type="button">Oficina 3D</button>
             <button class="btn btn-primary" id="btn-mastery" type="button">Dominio / Examen</button>
             <button class="btn" id="btn-archivero" type="button">Archivero</button>
@@ -119,7 +119,7 @@ export class AppShell {
         </header>
 
         <main class="workspace">
-          <section class="panel notebook-panel" id="story-mount" aria-label="Libreta del detective"></section>
+          <section class="panel notebook-panel collapsed" id="story-mount" aria-label="Libreta del detective"></section>
 
           <section class="panel terminal-monitor-panel" aria-label="Monitor y Terminal SQL">
             <div class="editor-toolbar">
@@ -191,8 +191,12 @@ export class AppShell {
       if (e.target === this.modalBackdropEl) this.closeModal();
     });
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && this.modalBackdropEl.classList.contains('open')) {
-        this.closeModal();
+      if (e.key === 'Escape') {
+        if (this.modalBackdropEl.classList.contains('open')) {
+          this.closeModal();
+        } else if (this.root.querySelector('#app-shell-root')?.classList.contains('notebook-reading')) {
+          this.toggleNotebook(false);
+        }
       }
     });
 
@@ -243,13 +247,24 @@ export class AppShell {
 
   public toggleNotebook(forceOpen?: boolean): void {
     const nb = this.storyMountEl;
+    const shellEl = this.root.querySelector('#app-shell-root');
     const btn = this.root.querySelector('#btn-notebook') as HTMLButtonElement | null;
-    if (!nb || !btn) return;
+    if (!nb || !btn || !shellEl) return;
+
     const shouldOpen = forceOpen !== undefined ? forceOpen : nb.classList.contains('collapsed');
     nb.classList.toggle('collapsed', !shouldOpen);
+    shellEl.classList.toggle('notebook-reading', shouldOpen);
     btn.setAttribute('aria-pressed', String(shouldOpen));
+    btn.textContent = shouldOpen ? '💻 Volver a la PC' : '📓 Asomarse a la libreta';
+
     if (shouldOpen) {
-      this.setOfficeView(false);
+      shellEl.classList.remove('office-view');
+      const hudBar = this.root.querySelector('#scene-hud-bar') as HTMLElement | null;
+      if (hudBar) hudBar.style.display = 'none';
+      this.callbacks.onFocusCamera?.('notebook');
+    } else {
+      this.callbacks.onFocusCamera?.('computer');
+      this.editor?.focus();
     }
   }
 
@@ -552,10 +567,13 @@ export class AppShell {
         : '<span style="font-size:0.8rem; color:var(--text-muted);">Has desbloqueado las 3 pistas de este nivel.</span>';
 
     this.storyMountEl.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:4px; border-bottom:1px dashed rgba(74,53,32,0.35); padding-bottom:6px;">
-        <button type="button" class="btn" id="nb-prev" style="padding:4px 8px; font-size:0.75rem;" ${curIdx <= 0 ? 'disabled' : ''}>← Ant.</button>
-        <button type="button" class="btn btn-amber" id="nb-folder" style="padding:4px 8px; font-size:0.75rem;">📂 Expediente (${curIdx + 1}/${this.levels.length})</button>
-        <button type="button" class="btn" id="nb-next" style="padding:4px 8px; font-size:0.75rem;" ${curIdx >= this.levels.length - 1 ? 'disabled' : ''}>Sig. →</button>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; border-bottom:1px dashed rgba(74,53,32,0.35); padding-bottom:8px;">
+        <div style="display:flex; gap:4px; align-items:center;">
+          <button type="button" class="btn" id="nb-prev" style="padding:4px 8px; font-size:0.75rem;" ${curIdx <= 0 ? 'disabled' : ''}>← Ant.</button>
+          <button type="button" class="btn btn-amber" id="nb-folder" style="padding:4px 8px; font-size:0.75rem;">📂 Expediente (${curIdx + 1}/${this.levels.length})</button>
+          <button type="button" class="btn" id="nb-next" style="padding:4px 8px; font-size:0.75rem;" ${curIdx >= this.levels.length - 1 ? 'disabled' : ''}>Sig. →</button>
+        </div>
+        <button type="button" class="btn btn-primary" id="nb-back-pc" style="padding:4px 10px; font-size:0.76rem;">💻 Volver a la PC (Esc)</button>
       </div>
 
       <div class="level-header">
@@ -604,6 +622,9 @@ export class AppShell {
     });
     this.storyMountEl.querySelector('#nb-folder')?.addEventListener('click', () => {
       this.openCaseFolder();
+    });
+    this.storyMountEl.querySelector('#nb-back-pc')?.addEventListener('click', () => {
+      this.toggleNotebook(false);
     });
 
     const unlockHintBtn = this.storyMountEl.querySelector('#btn-unlock-hint');

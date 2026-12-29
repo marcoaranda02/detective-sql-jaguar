@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export type CameraFocus = 'overview' | 'computer' | 'corkboard' | 'cabinet' | 'museum';
+export type CameraFocus = 'overview' | 'computer' | 'notebook' | 'corkboard' | 'cabinet' | 'museum';
 
 export interface MonitorScreenRect {
   left: number;
@@ -22,6 +22,7 @@ export interface NoirSceneCallbacks {
 const CAMERA_PRESETS: Record<CameraFocus, { pos: [number, number, number]; look: [number, number, number] }> = {
   overview: { pos: [0.2, 2.35, 5.0], look: [0.1, 1.35, -0.35] },
   computer: { pos: [-0.38, 1.66, 2.12], look: [-0.38, 1.46, 0.14] },
+  notebook: { pos: [-1.14, 1.84, 1.04], look: [-1.14, 1.04, 0.54] },
   corkboard: { pos: [-1.5, 2.1, 2.2], look: [-1.65, 1.95, -2.1] },
   cabinet: { pos: [2.2, 1.75, 2.55], look: [2.55, 1.2, -1.0] },
   museum: { pos: [1.35, 2.02, 1.85], look: [1.22, 1.22, 0.12] },
@@ -1054,7 +1055,7 @@ export class NoirOfficeScene {
         | 'notebook'
         | 'postit'
         | 'folder';
-      if (target === 'notebook' || target === 'postit' || target === 'folder') {
+      if (target === 'postit' || target === 'folder') {
         this.focusCamera('computer');
       } else {
         this.focusCamera(target);
