@@ -8,11 +8,11 @@ export interface NoirSceneCallbacks {
 }
 
 const CAMERA_PRESETS: Record<CameraFocus, { pos: [number, number, number]; look: [number, number, number] }> = {
-  overview: { pos: [0.2, 2.35, 5.1], look: [0, 1.35, -0.4] },
-  computer: { pos: [-0.3, 1.75, 2.4], look: [-0.35, 1.28, 0.1] },
+  overview: { pos: [0.2, 2.35, 5.0], look: [0.1, 1.35, -0.35] },
+  computer: { pos: [-0.35, 1.72, 2.25], look: [-0.38, 1.26, 0.12] },
   corkboard: { pos: [-1.5, 2.1, 2.2], look: [-1.65, 1.95, -2.1] },
   cabinet: { pos: [2.2, 1.75, 2.55], look: [2.55, 1.2, -1.0] },
-  museum: { pos: [1.35, 2.15, 2.1], look: [1.2, 1.15, 0.15] },
+  museum: { pos: [1.35, 2.02, 1.85], look: [1.22, 1.22, 0.12] },
 };
 
 const ROOM_LABELS: Record<number, string> = {
@@ -22,6 +22,12 @@ const ROOM_LABELS: Record<number, string> = {
   4: 'Bóveda',
   5: 'Cuarto de cámaras',
 };
+
+interface KeycapEntry {
+  mesh: THREE.Mesh;
+  baseY: number;
+  pressedUntil: number;
+}
 
 export function isWebGLAvailable(): boolean {
   try {
@@ -37,10 +43,10 @@ export function isWebGLAvailable(): boolean {
 
 /**
  * Low-poly noir detective office in Three.js with:
- * - Desk, warm lamp, animated rain outside the window
- * - 3 clickable targets: computer (SQL editor), corkboard (evidence + red thread), filing cabinet (schema)
- * - Miniature 3D museum diorama lighting up the room related to each clue
- * - Smooth camera transitions & reduced-motion support
+ * - Desk, warm banker's lamp, animated rain outside the Venetian blinds window
+ * - Detailed CRT workstation + reactive mechanical 3D keyboard whose keycaps & chassis animate when typing
+ * - Corkboard with pinned evidence cards & crimson thread
+ * - Detailed architectural museum diorama (columns, Mayan frieze, vault door, laser beams, jade jaguar, CCTV wing)
  */
 export class NoirOfficeScene {
   private container: HTMLElement;
@@ -62,10 +68,20 @@ export class NoirOfficeScene {
 
   private rainDrops: THREE.LineSegments | null = null;
   private rainPositions: Float32Array | null = null;
-  private jadeSculpture: THREE.Mesh | null = null;
-  private roomMeshes = new Map<number, THREE.Mesh>();
+  private jadeSculpture: THREE.Group | null = null;
+  private roomMeshes = new Map<number, THREE.Mesh[]>();
   private roomBeaconLight!: THREE.PointLight;
   private activeRoomId = 4;
+
+  // Reactive computer & keyboard state
+  private keyboardGroup: THREE.Group | null = null;
+  private keyboardBasePos = new THREE.Vector3(0, 0.035, 0.44);
+  private keyboardRecoil = 0;
+  private keyboardTiltZ = 0;
+  private keycapMap = new Map<string, KeycapEntry>();
+  private allKeycaps: KeycapEntry[] = [];
+  private screenMat: THREE.MeshStandardMaterial | null = null;
+  private screenPulse = 0;
 
   private corkboardGroup = new THREE.Group();
   private evidenceCount = 0;
@@ -87,7 +103,7 @@ export class NoirOfficeScene {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x070b12);
-    this.scene.fog = new THREE.FogExp2(0x070b12, 0.085);
+    this.scene.fog = new THREE.FogExp2(0x070b12, 0.082);
 
     this.camera = new THREE.PerspectiveCamera(46, width / height, 0.1, 40);
     this.camera.position.set(...CAMERA_PRESETS.overview.pos);
@@ -110,6 +126,7 @@ export class NoirOfficeScene {
     this.buildWindowAndRain();
 
     window.addEventListener('resize', this.handleResize);
+    window.addEventListener('keydown', this.handleGlobalKeyDown);
     this.renderer.domElement.addEventListener('pointermove', this.handlePointerMove);
     this.renderer.domElement.addEventListener('click', this.handleClick);
 
@@ -127,30 +144,26 @@ export class NoirOfficeScene {
   }
 
   private buildLights(): void {
-    const ambient = new THREE.AmbientLight(0x3a4c6e, 0.75);
+    const ambient = new THREE.AmbientLight(0x41567a, 0.85);
     this.scene.add(ambient);
 
-    // Cool moonlight through window
-    const moon = new THREE.DirectionalLight(0x6da6e8, 0.85);
+    const moon = new THREE.DirectionalLight(0x78b0f0, 0.95);
     moon.position.set(-4, 4.5, -1.5);
     moon.castShadow = true;
     moon.shadow.mapSize.set(1024, 1024);
     this.scene.add(moon);
 
-    // Warm noir desk lamp light
     const lampLight = new THREE.PointLight(0xffb85c, 4.2, 8, 1.5);
     lampLight.position.set(-1.35, 1.65, 0.35);
     lampLight.castShadow = true;
     this.scene.add(lampLight);
 
-    // Subtle jade screen glow
-    const screenGlow = new THREE.PointLight(0x4ee1a0, 1.1, 3.5, 2);
-    screenGlow.position.set(-0.35, 1.38, 0.45);
+    const screenGlow = new THREE.PointLight(0x4ee1a0, 1.2, 3.5, 2);
+    screenGlow.position.set(-0.35, 1.44, 0.5);
     this.scene.add(screenGlow);
 
-    // Beacon light for highlighted room in museum diorama
-    this.roomBeaconLight = new THREE.PointLight(0x4ee1a0, 2.2, 2.2, 2);
-    this.roomBeaconLight.position.set(1.2, 1.45, 0.15);
+    this.roomBeaconLight = new THREE.PointLight(0x4ee1a0, 2.4, 2.4, 2);
+    this.roomBeaconLight.position.set(1.2, 1.55, 0.15);
     this.scene.add(this.roomBeaconLight);
   }
 
@@ -184,32 +197,30 @@ export class NoirOfficeScene {
     const woodMat = new THREE.MeshStandardMaterial({ color: 0x3b271c, roughness: 0.72 });
     const darkWoodMat = new THREE.MeshStandardMaterial({ color: 0x261811, roughness: 0.8 });
 
-    // Desk top
-    const top = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.12, 1.6), woodMat);
-    top.position.set(0.1, 0.96, 0.2);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.12, 1.65), woodMat);
+    top.position.set(0.15, 0.96, 0.2);
     top.castShadow = true;
     top.receiveShadow = true;
     this.scene.add(top);
 
-    // Desk pedestals
     const leftPed = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.9, 1.4), darkWoodMat);
     leftPed.position.set(-1.35, 0.45, 0.2);
     leftPed.castShadow = true;
     this.scene.add(leftPed);
 
     const rightPed = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.9, 1.4), darkWoodMat);
-    rightPed.position.set(1.55, 0.45, 0.2);
+    rightPed.position.set(1.65, 0.45, 0.2);
     rightPed.castShadow = true;
     this.scene.add(rightPed);
 
     // Vintage banker's lamp
     const brassMat = new THREE.MeshStandardMaterial({ color: 0xc59a45, metalness: 0.6, roughness: 0.35 });
     const base = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.06, 8), brassMat);
-    base.position.set(-1.38, 1.05, 0.32);
+    base.position.set(-1.42, 1.05, 0.32);
     this.scene.add(base);
 
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.55, 6), brassMat);
-    stem.position.set(-1.38, 1.33, 0.32);
+    stem.position.set(-1.42, 1.33, 0.32);
     this.scene.add(stem);
 
     const shade = new THREE.Mesh(
@@ -221,44 +232,241 @@ export class NoirOfficeScene {
         roughness: 0.4,
       }),
     );
-    shade.position.set(-1.32, 1.62, 0.34);
+    shade.position.set(-1.36, 1.62, 0.34);
     shade.rotation.z = -0.25;
     this.scene.add(shade);
   }
 
+  /**
+   * Detailed retro noir workstation:
+   * - Horizontal desktop CPU unit with floppy slot & glowing power/HDD LEDs
+   * - Recessed CRT bezel, ventilation slats, glowing jade terminal screen with code lines
+   * - Mechanical 3D keyboard with individual keycaps that depress & glow when typing
+   */
   private buildComputer(): void {
     const group = new THREE.Group();
-    group.position.set(-0.35, 1.02, 0.15);
+    group.position.set(-0.38, 1.02, 0.14);
 
-    const chassisMat = new THREE.MeshStandardMaterial({ color: 0x252d3a, roughness: 0.55 });
-    const stand = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.08, 0.35), chassisMat);
-    stand.position.set(0, 0.04, 0);
-    group.add(stand);
+    const chassisMat = new THREE.MeshStandardMaterial({ color: 0x2b3342, roughness: 0.5, metalness: 0.15 });
+    const darkTrimMat = new THREE.MeshStandardMaterial({ color: 0x171d27, roughness: 0.65 });
+    const accentMetal = new THREE.MeshStandardMaterial({ color: 0x5c6a80, metalness: 0.5, roughness: 0.35 });
 
-    const monitor = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.68, 0.48), chassisMat);
-    monitor.position.set(0, 0.42, -0.05);
-    monitor.castShadow = true;
-    group.add(monitor);
+    // 1. Desktop CPU base unit
+    const cpuBox = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.16, 0.58), chassisMat);
+    cpuBox.position.set(0, 0.08, -0.06);
+    cpuBox.castShadow = true;
+    group.add(cpuBox);
 
-    const screen = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.78, 0.5),
-      new THREE.MeshStandardMaterial({
-        color: 0x0b261e,
-        emissive: 0x4ee1a0,
-        emissiveIntensity: 0.65,
-        roughness: 0.2,
-      }),
+    // Floppy drive slot + eject button
+    const floppyFace = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.065, 0.02), darkTrimMat);
+    floppyFace.position.set(0.26, 0.085, 0.232);
+    group.add(floppyFace);
+
+    const floppySlot = new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, 0.012, 0.025),
+      new THREE.MeshBasicMaterial({ color: 0x05080d }),
     );
-    screen.position.set(0, 0.42, 0.195);
+    floppySlot.position.set(0.26, 0.09, 0.236);
+    group.add(floppySlot);
+
+    // Power & activity LEDs on CPU
+    const powerLed = new THREE.Mesh(
+      new THREE.BoxGeometry(0.032, 0.022, 0.02),
+      new THREE.MeshStandardMaterial({ color: 0x4ee1a0, emissive: 0x4ee1a0, emissiveIntensity: 1.2 }),
+    );
+    powerLed.position.set(-0.38, 0.085, 0.232);
+    group.add(powerLed);
+
+    const hddLed = new THREE.Mesh(
+      new THREE.BoxGeometry(0.026, 0.022, 0.02),
+      new THREE.MeshStandardMaterial({ color: 0xf6c453, emissive: 0xf6c453, emissiveIntensity: 0.9 }),
+    );
+    hddLed.position.set(-0.32, 0.085, 0.232);
+    group.add(hddLed);
+
+    // Swivel monitor neck
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 0.09, 8), darkTrimMat);
+    neck.position.set(0, 0.2, -0.06);
+    group.add(neck);
+
+    // 2. CRT Monitor shell + rear housing taper
+    const monitorFront = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.7, 0.34), chassisMat);
+    monitorFront.position.set(0, 0.58, -0.03);
+    monitorFront.castShadow = true;
+    group.add(monitorFront);
+
+    const monitorRear = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.52, 0.26), darkTrimMat);
+    monitorRear.position.set(0, 0.58, -0.28);
+    group.add(monitorRear);
+
+    // Top ventilation louvers
+    for (let i = 0; i < 5; i++) {
+      const vent = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.015, 0.022), darkTrimMat);
+      vent.position.set(0, 0.935, -0.14 + i * 0.05);
+      group.add(vent);
+    }
+
+    // Recessed inner bezel frame around screen
+    const bezelTop = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.05, 0.04), darkTrimMat);
+    bezelTop.position.set(0, 0.86, 0.145);
+    group.add(bezelTop);
+    const bezelBot = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.06, 0.04), darkTrimMat);
+    bezelBot.position.set(0, 0.295, 0.145);
+    group.add(bezelBot);
+    const bezelL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.61, 0.04), darkTrimMat);
+    bezelL.position.set(-0.415, 0.58, 0.145);
+    group.add(bezelL);
+    const bezelR = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.61, 0.04), darkTrimMat);
+    bezelR.position.set(0.415, 0.58, 0.145);
+    group.add(bezelR);
+
+    // Monitor front control knobs & green LED
+    const knob1 = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.025, 8), accentMetal);
+    knob1.rotation.x = Math.PI / 2;
+    knob1.position.set(0.32, 0.295, 0.168);
+    group.add(knob1);
+    const knob2 = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.025, 8), accentMetal);
+    knob2.rotation.x = Math.PI / 2;
+    knob2.position.set(0.25, 0.295, 0.168);
+    group.add(knob2);
+
+    // Glowing terminal screen + subtle horizontal code bars
+    this.screenMat = new THREE.MeshStandardMaterial({
+      color: 0x0a2920,
+      emissive: 0x39d996,
+      emissiveIntensity: 0.62,
+      roughness: 0.22,
+    });
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 0.51), this.screenMat);
+    screen.position.set(0, 0.58, 0.142);
     group.add(screen);
 
-    const keyboard = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.05, 0.28), chassisMat);
-    keyboard.position.set(0, 0.03, 0.38);
-    group.add(keyboard);
+    // Stylized terminal text bars on CRT (pure geometry, never readable UI)
+    const barMat = new THREE.MeshBasicMaterial({ color: 0xb8ffdf, transparent: true, opacity: 0.55 });
+    const barWidths = [0.46, 0.58, 0.34, 0.52, 0.26, 0.42];
+    barWidths.forEach((w, idx) => {
+      const bar = new THREE.Mesh(new THREE.PlaneGeometry(w, 0.024), barMat);
+      bar.position.set(-0.32 + w / 2, 0.74 - idx * 0.068, 0.145);
+      group.add(bar);
+    });
+
+    // 3. Detailed Mechanical 3D Keyboard with individual reactive keycaps
+    const kbGroup = new THREE.Group();
+    kbGroup.position.copy(this.keyboardBasePos);
+    kbGroup.rotation.x = 0.09; // Ergonomic typing tilt
+
+    const kbBase = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.045, 0.34), chassisMat);
+    kbBase.castShadow = true;
+    kbGroup.add(kbBase);
+
+    const kbWell = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.015, 0.28), darkTrimMat);
+    kbWell.position.set(0, 0.022, 0.005);
+    kbGroup.add(kbWell);
+
+    // Keyboard indicator LEDs (top-right corner)
+    for (let i = 0; i < 3; i++) {
+      const led = new THREE.Mesh(
+        new THREE.BoxGeometry(0.016, 0.01, 0.012),
+        new THREE.MeshStandardMaterial({
+          color: i === 0 ? 0x4ee1a0 : 0x2c3b4f,
+          emissive: i === 0 ? 0x4ee1a0 : 0x000000,
+          emissiveIntensity: 0.8,
+        }),
+      );
+      led.position.set(0.35 + i * 0.03, 0.028, -0.145);
+      kbGroup.add(led);
+    }
+
+    // Individual QWERTY rows
+    const rows = [
+      ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'BACKSPACE'],
+      ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'],
+      ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', 'ENTER'],
+      ['Z', 'X', 'C', 'V', 'B', 'N', 'M', ',', '.'],
+    ];
+
+    const keyGeoNormal = new THREE.BoxGeometry(0.056, 0.028, 0.048);
+    const keyGeoWide = new THREE.BoxGeometry(0.11, 0.028, 0.048);
+
+    rows.forEach((rowKeys, rIdx) => {
+      const z = -0.095 + rIdx * 0.056;
+      const startX = -0.37 + rIdx * 0.02;
+      let cursorX = startX;
+
+      rowKeys.forEach((label) => {
+        const isWide = label === 'ENTER' || label === 'BACKSPACE';
+        const isAccent = label === 'ENTER';
+        const mat = new THREE.MeshStandardMaterial({
+          color: isAccent ? 0x1e5c45 : 0x3b4659,
+          emissive: 0x000000,
+          emissiveIntensity: 0,
+          roughness: 0.45,
+        });
+        const keyMesh = new THREE.Mesh(isWide ? keyGeoWide : keyGeoNormal, mat);
+        const w = isWide ? 0.11 : 0.056;
+        const baseY = 0.036;
+        keyMesh.position.set(cursorX + w / 2, baseY, z);
+        kbGroup.add(keyMesh);
+
+        const entry: KeycapEntry = { mesh: keyMesh, baseY, pressedUntil: 0 };
+        this.keycapMap.set(label, entry);
+        this.allKeycaps.push(entry);
+        cursorX += w + 0.011;
+      });
+    });
+
+    // Spacebar
+    const spaceMat = new THREE.MeshStandardMaterial({
+      color: 0x3b4659,
+      emissive: 0x000000,
+      emissiveIntensity: 0,
+      roughness: 0.45,
+    });
+    const spaceMesh = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.028, 0.048), spaceMat);
+    spaceMesh.position.set(-0.02, 0.036, 0.125);
+    kbGroup.add(spaceMesh);
+    const spaceEntry: KeycapEntry = { mesh: spaceMesh, baseY: 0.036, pressedUntil: 0 };
+    this.keycapMap.set(' ', spaceEntry);
+    this.keycapMap.set('SPACE', spaceEntry);
+    this.allKeycaps.push(spaceEntry);
+
+    this.keyboardGroup = kbGroup;
+    group.add(kbGroup);
+
+    // Vintage 2-button mouse beside keyboard
+    const mouseBody = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.04, 0.17), chassisMat);
+    mouseBody.position.set(0.58, 0.02, 0.44);
+    group.add(mouseBody);
 
     this.tagInteractable(group, 'computer', 'Computadora · Abrir Terminal SQL');
     this.scene.add(group);
   }
+
+  /**
+   * Triggers a physical depression + jade glow on the pressed 3D keycap
+   * and a coordinated spring motion on the entire 3D keyboard chassis.
+   */
+  public triggerKeyPress(rawKey: string): void {
+    const now = performance.now();
+    const upper = rawKey.length === 1 ? rawKey.toUpperCase() : rawKey.toUpperCase();
+    let entry = this.keycapMap.get(upper);
+    if (!entry && this.allKeycaps.length > 0) {
+      // Deterministic hash fallback for punctuation/special keys
+      const hash = Array.from(upper).reduce((acc, c) => acc + c.charCodeAt(0), 0);
+      entry = this.allKeycaps[hash % this.allKeycaps.length];
+    }
+    if (entry) {
+      entry.pressedUntil = now + 170;
+      const keyX = entry.mesh.position.x;
+      this.keyboardRecoil = Math.min(0.022, this.keyboardRecoil + 0.014);
+      this.keyboardTiltZ = THREE.MathUtils.clamp(-keyX * 0.09, -0.045, 0.045);
+      this.screenPulse = 1;
+    }
+  }
+
+  private handleGlobalKeyDown = (e: KeyboardEvent): void => {
+    this.triggerKeyPress(e.key);
+  };
 
   private buildCorkboard(): void {
     const boardGroup = new THREE.Group();
@@ -358,53 +566,225 @@ export class NoirOfficeScene {
     this.scene.add(group);
   }
 
+  /**
+   * Detailed architectural low-poly Museum Diorama (5 rooms matching seed.sql):
+   * 1 Vestíbulo (classical columns, pediment roof, entrance stairs)
+   * 2 Sala Maya (stepped roof frieze, arched windows, gold artifact pedestals)
+   * 3 Taller (2nd floor mezzanine, sloped studio skylight)
+   * 4 Bóveda (reinforced vault door with brass wheel, laser security grid, vitrine + low-poly Jaguar de Jade)
+   * 5 Cuarto de cámaras (rooftop dish/antenna + glowing CCTV screens)
+   */
   private buildMuseumDiorama(): void {
     const group = new THREE.Group();
-    group.position.set(1.2, 1.03, 0.15);
+    group.position.set(1.22, 1.02, 0.14);
 
-    const plinth = new THREE.Mesh(
-      new THREE.BoxGeometry(1.35, 0.08, 1.05),
-      new THREE.MeshStandardMaterial({ color: 0x1e2636, roughness: 0.6 }),
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4aa55, metalness: 0.65, roughness: 0.3 });
+    const stoneTrimMat = new THREE.MeshStandardMaterial({ color: 0x4b5c75, roughness: 0.65 });
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0x7dd3fc,
+      transparent: true,
+      opacity: 0.28,
+      roughness: 0.1,
+    });
+
+    // Tiered diorama base plinth + brass plaque
+    const plinthLower = new THREE.Mesh(
+      new THREE.BoxGeometry(1.52, 0.06, 1.18),
+      new THREE.MeshStandardMaterial({ color: 0x181f2c, roughness: 0.65 }),
     );
-    plinth.position.set(0, 0.04, 0);
-    group.add(plinth);
+    plinthLower.position.set(0, 0.03, 0);
+    group.add(plinthLower);
 
-    // 5 rooms matching seed.sql salas (1..5)
-    const rooms: { id: number; pos: [number, number, number]; size: [number, number, number] }[] = [
-      { id: 1, pos: [-0.38, 0.22, 0.22], size: [0.44, 0.26, 0.38] }, // Vestíbulo
-      { id: 2, pos: [0.16, 0.22, 0.22], size: [0.52, 0.26, 0.38] }, // Sala Maya
-      { id: 3, pos: [-0.38, 0.46, -0.18], size: [0.44, 0.22, 0.36] }, // Taller (piso 2)
-      { id: 4, pos: [0.16, 0.2, -0.22], size: [0.42, 0.24, 0.36] }, // Bóveda (piso 0)
-      { id: 5, pos: [0.52, 0.18, -0.22], size: [0.24, 0.2, 0.36] }, // Cuarto de cámaras (piso 0)
-    ];
+    const plinthUpper = new THREE.Mesh(
+      new THREE.BoxGeometry(1.42, 0.04, 1.08),
+      new THREE.MeshStandardMaterial({ color: 0x243044, roughness: 0.55 }),
+    );
+    plinthUpper.position.set(0, 0.08, 0);
+    group.add(plinthUpper);
 
-    for (const r of rooms) {
-      const mat = new THREE.MeshStandardMaterial({
-        color: 0x30415c,
+    const plaque = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.035, 0.02), brassMat);
+    plaque.position.set(0, 0.04, 0.59);
+    group.add(plaque);
+
+    const registerRoomMesh = (roomId: number, mesh: THREE.Mesh) => {
+      const list = this.roomMeshes.get(roomId) ?? [];
+      list.push(mesh);
+      this.roomMeshes.set(roomId, list);
+    };
+
+    const makeRoomMat = () =>
+      new THREE.MeshStandardMaterial({
+        color: 0x334766,
         emissive: 0x0a141f,
-        emissiveIntensity: 0.25,
-        roughness: 0.5,
+        emissiveIntensity: 0.22,
+        roughness: 0.48,
       });
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(...r.size), mat);
-      mesh.position.set(...r.pos);
-      mesh.castShadow = true;
-      group.add(mesh);
-      this.roomMeshes.set(r.id, mesh);
+
+    // --- SALA 1: VESTÍBULO (front-left, classical portico + stairs + columns) ---
+    const mat1 = makeRoomMat();
+    const vestBody = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.28, 0.4), mat1);
+    vestBody.position.set(-0.4, 0.24, 0.24);
+    vestBody.castShadow = true;
+    group.add(vestBody);
+    registerRoomMesh(1, vestBody);
+
+    // Classical triangular pediment roof
+    const pediment = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.12, 4), stoneTrimMat);
+    pediment.position.set(-0.4, 0.44, 0.24);
+    pediment.rotation.y = Math.PI / 4;
+    group.add(pediment);
+
+    // 4 entrance columns + grand steps
+    for (let i = 0; i < 4; i++) {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.26, 6), stoneTrimMat);
+      col.position.set(-0.56 + i * 0.106, 0.23, 0.46);
+      group.add(col);
+    }
+    const step1 = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.03, 0.09), stoneTrimMat);
+    step1.position.set(-0.4, 0.115, 0.49);
+    group.add(step1);
+    const doorRecess = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 0.17, 0.02),
+      new THREE.MeshStandardMaterial({ color: 0xffb85c, emissive: 0x8a5a20, emissiveIntensity: 0.6 }),
+    );
+    doorRecess.position.set(-0.4, 0.19, 0.445);
+    group.add(doorRecess);
+
+    // --- SALA 2: SALA MAYA (front-right, stepped temple cornice + windows) ---
+    const mat2 = makeRoomMat();
+    const mayaBody = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.28, 0.42), mat2);
+    mayaBody.position.set(0.18, 0.24, 0.24);
+    mayaBody.castShadow = true;
+    group.add(mayaBody);
+    registerRoomMesh(2, mayaBody);
+
+    // Stepped Mayan roof frieze (2 tiers)
+    const frieze1 = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.045, 0.46), stoneTrimMat);
+    frieze1.position.set(0.18, 0.4, 0.24);
+    group.add(frieze1);
+    const frieze2 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.055, 0.3), stoneTrimMat);
+    frieze2.position.set(0.18, 0.45, 0.24);
+    group.add(frieze2);
+    const skylight2 = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.02, 0.2), glassMat);
+    skylight2.position.set(0.18, 0.485, 0.24);
+    group.add(skylight2);
+
+    // Front gallery windows with warm museum glow
+    for (let i = 0; i < 3; i++) {
+      const win = new THREE.Mesh(
+        new THREE.BoxGeometry(0.1, 0.12, 0.02),
+        new THREE.MeshStandardMaterial({ color: 0xf6c453, emissive: 0x9c7322, emissiveIntensity: 0.55 }),
+      );
+      win.position.set(0.0 + i * 0.18, 0.25, 0.455);
+      group.add(win);
     }
 
-    // Faceted low-poly Jaguar de Jade crystal above the Bóveda
-    this.jadeSculpture = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.085, 0),
-      new THREE.MeshStandardMaterial({
-        color: 0x4ee1a0,
-        emissive: 0x16a36e,
-        emissiveIntensity: 0.9,
-        roughness: 0.2,
-        metalness: 0.2,
-      }),
+    // --- SALA 3: TALLER (upper mezzanine back-left with sloped skylight) ---
+    const mat3 = makeRoomMat();
+    const tallerBase = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.22, 0.38), stoneTrimMat);
+    tallerBase.position.set(-0.4, 0.21, -0.2);
+    group.add(tallerBase);
+
+    const tallerBody = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.24, 0.38), mat3);
+    tallerBody.position.set(-0.4, 0.44, -0.2);
+    tallerBody.castShadow = true;
+    group.add(tallerBody);
+    registerRoomMesh(3, tallerBody);
+
+    // Sloped studio skylight
+    const studioRoof = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.03, 0.4), glassMat);
+    studioRoof.position.set(-0.4, 0.58, -0.2);
+    studioRoof.rotation.x = 0.14;
+    group.add(studioRoof);
+
+    // --- SALA 4: BÓVEDA (back-center, circular vault door + laser beams + vitrine + Jaguar de Jade) ---
+    const mat4 = makeRoomMat();
+    const vaultBody = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.26, 0.38), mat4);
+    vaultBody.position.set(0.12, 0.23, -0.22);
+    vaultBody.castShadow = true;
+    group.add(vaultBody);
+    registerRoomMesh(4, vaultBody);
+
+    // Circular armored vault door + brass wheel
+    const vaultDoor = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.095, 0.095, 0.03, 12),
+      new THREE.MeshStandardMaterial({ color: 0x54647a, metalness: 0.7, roughness: 0.3 }),
     );
-    this.jadeSculpture.position.set(0.16, 0.46, -0.22);
-    group.add(this.jadeSculpture);
+    vaultDoor.rotation.x = Math.PI / 2;
+    vaultDoor.position.set(0.12, 0.22, -0.025);
+    group.add(vaultDoor);
+
+    const vaultWheel = new THREE.Mesh(new THREE.TorusGeometry(0.048, 0.01, 6, 12), brassMat);
+    vaultWheel.position.set(0.12, 0.22, -0.005);
+    group.add(vaultWheel);
+
+    // Glass vitrine case on top of Vault + subtle red security laser lines
+    const vitrine = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.26, 0.24), glassMat);
+    vitrine.position.set(0.12, 0.49, -0.22);
+    group.add(vitrine);
+
+    const laserMat = new THREE.LineBasicMaterial({ color: 0xff4d6d, transparent: true, opacity: 0.6 });
+    const laserPts = [
+      new THREE.Vector3(-0.08, 0.38, -0.36),
+      new THREE.Vector3(0.32, 0.56, -0.08),
+      new THREE.Vector3(0.32, 0.38, -0.36),
+      new THREE.Vector3(-0.08, 0.56, -0.08),
+    ];
+    const lasers = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(laserPts), laserMat);
+    group.add(lasers);
+
+    // Detailed low-poly Jaguar de Jade figurine floating inside vitrine
+    const jaguarGroup = new THREE.Group();
+    const jadeMat = new THREE.MeshStandardMaterial({
+      color: 0x4ee1a0,
+      emissive: 0x16a36e,
+      emissiveIntensity: 0.95,
+      roughness: 0.18,
+      metalness: 0.25,
+    });
+    const jagBody = new THREE.Mesh(new THREE.OctahedronGeometry(0.068, 0), jadeMat);
+    jagBody.scale.set(1.25, 0.85, 0.85);
+    jaguarGroup.add(jagBody);
+
+    const jagHead = new THREE.Mesh(new THREE.DodecahedronGeometry(0.044, 0), jadeMat);
+    jagHead.position.set(0.065, 0.045, 0);
+    jaguarGroup.add(jagHead);
+
+    const earL = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.028, 4), jadeMat);
+    earL.position.set(0.062, 0.09, 0.022);
+    jaguarGroup.add(earL);
+    const earR = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.028, 4), jadeMat);
+    earR.position.set(0.062, 0.09, -0.022);
+    jaguarGroup.add(earR);
+
+    jaguarGroup.position.set(0.12, 0.5, -0.22);
+    group.add(jaguarGroup);
+    this.jadeSculpture = jaguarGroup;
+
+    // --- SALA 5: CUARTO DE CÁMARAS (back-right, security wing + rooftop dish + CCTV glow) ---
+    const mat5 = makeRoomMat();
+    const camBody = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.22, 0.36), mat5);
+    camBody.position.set(0.54, 0.21, -0.22);
+    camBody.castShadow = true;
+    group.add(camBody);
+    registerRoomMesh(5, camBody);
+
+    // Rooftop antenna & security dish
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.2, 6), stoneTrimMat);
+    mast.position.set(0.56, 0.42, -0.24);
+    group.add(mast);
+
+    const dish = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.04, 8), stoneTrimMat);
+    dish.position.set(0.56, 0.5, -0.22);
+    dish.rotation.x = 0.7;
+    group.add(dish);
+
+    const cctvLed = new THREE.Mesh(
+      new THREE.SphereGeometry(0.018, 6, 6),
+      new THREE.MeshStandardMaterial({ color: 0xff4d6d, emissive: 0xff4d6d, emissiveIntensity: 1.4 }),
+    );
+    cctvLed.position.set(0.56, 0.54, -0.24);
+    group.add(cctvLed);
 
     this.tagInteractable(group, 'museum', 'Maqueta del Museo · Salas del caso');
     this.scene.add(group);
@@ -413,19 +793,21 @@ export class NoirOfficeScene {
 
   public highlightRoom(roomId?: number): void {
     this.activeRoomId = roomId ?? 4;
-    this.roomMeshes.forEach((mesh, id) => {
-      const mat = mesh.material as THREE.MeshStandardMaterial;
-      if (id === this.activeRoomId) {
-        mat.color.setHex(0x4ee1a0);
-        mat.emissive.setHex(0x28b57d);
-        mat.emissiveIntensity = 0.85;
-        const worldPos = new THREE.Vector3();
-        mesh.getWorldPosition(worldPos);
-        this.roomBeaconLight.position.set(worldPos.x, worldPos.y + 0.35, worldPos.z);
-      } else {
-        mat.color.setHex(0x30415c);
-        mat.emissive.setHex(0x0a141f);
-        mat.emissiveIntensity = 0.2;
+    this.roomMeshes.forEach((meshes, id) => {
+      for (const mesh of meshes) {
+        const mat = mesh.material as THREE.MeshStandardMaterial;
+        if (id === this.activeRoomId) {
+          mat.color.setHex(0x4ee1a0);
+          mat.emissive.setHex(0x28b57d);
+          mat.emissiveIntensity = 0.85;
+          const worldPos = new THREE.Vector3();
+          mesh.getWorldPosition(worldPos);
+          this.roomBeaconLight.position.set(worldPos.x, worldPos.y + 0.36, worldPos.z);
+        } else {
+          mat.color.setHex(0x334766);
+          mat.emissive.setHex(0x0a141f);
+          mat.emissiveIntensity = 0.22;
+        }
       }
     });
   }
@@ -438,14 +820,12 @@ export class NoirOfficeScene {
     const winGroup = new THREE.Group();
     winGroup.position.set(1.25, 2.25, -2.44);
 
-    // Night sky pane
     const glass = new THREE.Mesh(
       new THREE.PlaneGeometry(2.1, 1.8),
       new THREE.MeshBasicMaterial({ color: 0x0d1b30 }),
     );
     winGroup.add(glass);
 
-    // Window frame & slats (noir blinds)
     const frameMat = new THREE.MeshStandardMaterial({ color: 0x1b2230, roughness: 0.7 });
     const topBar = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.1, 0.1), frameMat);
     topBar.position.set(0, 0.92, 0.04);
@@ -462,7 +842,6 @@ export class NoirOfficeScene {
       winGroup.add(slat);
     }
 
-    // Animated rain streaks behind glass
     const dropCount = 70;
     const positions = new Float32Array(dropCount * 6);
     for (let i = 0; i < dropCount; i++) {
@@ -565,16 +944,52 @@ export class NoirOfficeScene {
     if (!this.active) return;
     this.rafId = window.requestAnimationFrame(this.animate);
 
+    const now = performance.now();
+
     // Smooth camera lerp
     const lerpFactor = this.reducedMotion ? 1 : 0.08;
     this.camera.position.lerp(this.targetPos, lerpFactor);
     this.currentLook.lerp(this.targetLook, lerpFactor);
     this.camera.lookAt(this.currentLook);
 
-    // Animate rain & subtle jade crystal rotation unless reducedMotion
+    // Reactive 3D keyboard & individual keycap animation
+    if (this.keyboardGroup) {
+      if (!this.reducedMotion) {
+        this.keyboardRecoil *= 0.82;
+        this.keyboardTiltZ *= 0.82;
+        this.keyboardGroup.position.y = this.keyboardBasePos.y - this.keyboardRecoil;
+        this.keyboardGroup.rotation.z = this.keyboardTiltZ;
+        this.keyboardGroup.rotation.x = 0.09 + this.keyboardRecoil * 2.2;
+      } else {
+        this.keyboardGroup.position.y = this.keyboardBasePos.y;
+        this.keyboardGroup.rotation.z = 0;
+        this.keyboardGroup.rotation.x = 0.09;
+      }
+
+      for (const entry of this.allKeycaps) {
+        const isPressed = entry.pressedUntil > now;
+        const targetY = isPressed ? entry.baseY - 0.015 : entry.baseY;
+        entry.mesh.position.y += (targetY - entry.mesh.position.y) * 0.45;
+        const mat = entry.mesh.material as THREE.MeshStandardMaterial;
+        if (isPressed) {
+          mat.emissive.setHex(0x4ee1a0);
+          mat.emissiveIntensity = 0.95;
+        } else if (mat.emissiveIntensity > 0.01) {
+          mat.emissiveIntensity *= 0.78;
+        }
+      }
+    }
+
+    // Subtle CRT screen pulse when typing
+    if (this.screenMat) {
+      this.screenPulse *= 0.88;
+      this.screenMat.emissiveIntensity = 0.62 + this.screenPulse * 0.28;
+    }
+
+    // Animate rain & subtle jade jaguar rotation unless reducedMotion
     if (!this.reducedMotion) {
       if (this.jadeSculpture) {
-        this.jadeSculpture.rotation.y += 0.015;
+        this.jadeSculpture.rotation.y += 0.014;
       }
       if (this.rainDrops && this.rainPositions) {
         const pos = this.rainPositions;
@@ -597,6 +1012,7 @@ export class NoirOfficeScene {
     this.active = false;
     if (this.rafId !== null) window.cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this.handleResize);
+    window.removeEventListener('keydown', this.handleGlobalKeyDown);
     if (this.renderer) {
       this.renderer.domElement.removeEventListener('pointermove', this.handlePointerMove);
       this.renderer.domElement.removeEventListener('click', this.handleClick);
