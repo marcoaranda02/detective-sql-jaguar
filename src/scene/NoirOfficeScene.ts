@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { NoirStreetExterior } from './NoirStreetExterior';
 
 export type CameraFocus =
   | 'overview'
@@ -6,6 +7,7 @@ export type CameraFocus =
   | 'notebook'
   | 'printer'
   | 'briefcase'
+  | 'window'
   | 'corkboard'
   | 'cabinet'
   | 'museum';
@@ -29,10 +31,12 @@ export interface NoirSceneCallbacks {
       | 'postit'
       | 'folder'
       | 'printer'
-      | 'briefcase',
+      | 'briefcase'
+      | 'window',
   ) => void;
   onHoverLabel?: (label: string | null) => void;
   onKeyTyped?: () => void;
+  onThunder?: () => void;
   onMonitorRect?: (rect: MonitorScreenRect) => void;
 }
 
@@ -42,6 +46,7 @@ const CAMERA_PRESETS: Record<CameraFocus, { pos: [number, number, number]; look:
   notebook: { pos: [-1.14, 1.84, 1.04], look: [-1.14, 1.04, 0.54] },
   printer: { pos: [-1.42, 1.85, 1.02], look: [-2.55, 1.24, -0.35] },
   briefcase: { pos: [1.42, 1.52, 1.88], look: [2.42, 0.72, 0.52] },
+  window: { pos: [1.18, 2.24, -1.52], look: [1.28, 1.15, -12.5] },
   corkboard: { pos: [-1.5, 2.1, 2.2], look: [-1.65, 1.95, -2.1] },
   cabinet: { pos: [2.2, 1.75, 2.55], look: [2.55, 1.2, -1.0] },
   museum: { pos: [1.35, 2.02, 1.85], look: [1.22, 1.22, 0.12] },
@@ -126,6 +131,15 @@ export class NoirOfficeScene {
   private printerHasPaper = false;
   private printerPaperProgress = 0;
 
+  // Window blinds animation & exterior Noir street
+  private activeFocus: CameraFocus = 'overview';
+  private windowSlats: { mesh: THREE.Mesh; closedY: number; openY: number }[] = [];
+  private blindsOpen = 0;
+  private rainMat: THREE.LineBasicMaterial | null = null;
+  private streetExterior: NoirStreetExterior | null = null;
+  private lastFrameMs = 0;
+  private startMs = 0;
+
   constructor(container: HTMLElement, callbacks: NoirSceneCallbacks, reducedMotion = false) {
     this.container = container;
     this.callbacks = callbacks;
@@ -143,9 +157,9 @@ export class NoirOfficeScene {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x070b12);
-    this.scene.fog = new THREE.FogExp2(0x070b12, 0.082);
+    this.scene.fog = new THREE.FogExp2(0x070b12, 0.078);
 
-    this.camera = new THREE.PerspectiveCamera(46, width / height, 0.1, 40);
+    this.camera = new THREE.PerspectiveCamera(46, width / height, 0.1, 75);
     this.camera.position.set(...CAMERA_PRESETS.overview.pos);
     this.camera.lookAt(this.currentLook);
 
@@ -168,6 +182,13 @@ export class NoirOfficeScene {
     this.buildFilingCabinet();
     this.buildMuseumDiorama();
     this.buildWindowAndRain();
+
+    // Exterior Film-Noir street visible through the open window aperture
+    this.streetExterior = new NoirStreetExterior();
+    this.scene.add(this.streetExterior.group);
+
+    this.startMs = performance.now();
+    this.lastFrameMs = this.startMs;
 
     window.addEventListener('resize', this.handleResize);
     window.addEventListener('keydown', this.handleGlobalKeyDown);
@@ -221,10 +242,27 @@ export class NoirOfficeScene {
     this.scene.add(floor);
 
     const wallMat = new THREE.MeshStandardMaterial({ color: 0x121926, roughness: 0.9 });
-    const backWall = new THREE.Mesh(new THREE.PlaneGeometry(12, 6), wallMat);
-    backWall.position.set(0, 3, -2.5);
-    backWall.receiveShadow = true;
-    this.scene.add(backWall);
+
+    // Back wall built in 4 segments around the real window opening (x: 0.20..2.30, y: 1.35..3.15)
+    const backLeft = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 6), wallMat);
+    backLeft.position.set(-2.9, 3, -2.5);
+    backLeft.receiveShadow = true;
+    this.scene.add(backLeft);
+
+    const backRight = new THREE.Mesh(new THREE.PlaneGeometry(3.7, 6), wallMat);
+    backRight.position.set(4.15, 3, -2.5);
+    backRight.receiveShadow = true;
+    this.scene.add(backRight);
+
+    const backBottom = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.35), wallMat);
+    backBottom.position.set(1.25, 0.675, -2.5);
+    backBottom.receiveShadow = true;
+    this.scene.add(backBottom);
+
+    const backTop = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.85), wallMat);
+    backTop.position.set(1.25, 4.575, -2.5);
+    backTop.receiveShadow = true;
+    this.scene.add(backTop);
 
     const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(10, 6), wallMat);
     leftWall.rotation.y = Math.PI / 2;
@@ -1138,51 +1176,74 @@ export class NoirOfficeScene {
     const winGroup = new THREE.Group();
     winGroup.position.set(1.25, 2.25, -2.44);
 
+    // Subtle translucent glass so the exterior noir street shines through clearly
     const glass = new THREE.Mesh(
       new THREE.PlaneGeometry(2.1, 1.8),
-      new THREE.MeshBasicMaterial({ color: 0x0d1b30 }),
+      new THREE.MeshStandardMaterial({
+        color: 0x0d1b30,
+        transparent: true,
+        opacity: 0.14,
+        roughness: 0.08,
+        metalness: 0.2,
+        depthWrite: false,
+      }),
     );
     winGroup.add(glass);
 
+    // Deep physical window frame & sill
     const frameMat = new THREE.MeshStandardMaterial({ color: 0x1b2230, roughness: 0.7 });
-    const topBar = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.1, 0.1), frameMat);
-    topBar.position.set(0, 0.92, 0.04);
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(2.28, 0.1, 0.24), frameMat);
+    topBar.position.set(0, 0.92, -0.06);
     winGroup.add(topBar);
 
-    const botBar = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.1, 0.1), frameMat);
-    botBar.position.set(0, -0.92, 0.04);
+    const botBar = new THREE.Mesh(new THREE.BoxGeometry(2.34, 0.11, 0.28), frameMat);
+    botBar.position.set(0, -0.92, -0.04);
     winGroup.add(botBar);
 
+    const leftBar = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.9, 0.24), frameMat);
+    leftBar.position.set(-1.09, 0, -0.06);
+    winGroup.add(leftBar);
+
+    const rightBar = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.9, 0.24), frameMat);
+    rightBar.position.set(1.09, 0, -0.06);
+    winGroup.add(rightBar);
+
+    // 6 Venetian blind slats that smoothly rise & flatten when looking out the window
+    this.windowSlats = [];
     for (let i = 0; i < 6; i++) {
-      const slat = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.03, 0.04), frameMat);
-      slat.position.set(0, 0.72 - i * 0.26, 0.05);
+      const closedY = 0.72 - i * 0.26;
+      const openY = 0.8 - i * 0.065;
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.032, 0.05), frameMat);
+      slat.position.set(0, closedY, 0.05);
       slat.rotation.x = 0.35;
       winGroup.add(slat);
+      this.windowSlats.push({ mesh: slat, closedY, openY });
     }
 
-    const dropCount = 70;
+    const dropCount = 75;
     const positions = new Float32Array(dropCount * 6);
     for (let i = 0; i < dropCount; i++) {
       const x = (Math.random() - 0.5) * 1.95;
       const y = (Math.random() - 0.5) * 1.65;
       positions[i * 6] = x;
       positions[i * 6 + 1] = y;
-      positions[i * 6 + 2] = 0.02;
+      positions[i * 6 + 2] = -0.18;
       positions[i * 6 + 3] = x - 0.03;
       positions[i * 6 + 4] = y - 0.14;
-      positions[i * 6 + 5] = 0.02;
+      positions[i * 6 + 5] = -0.18;
     }
     this.rainPositions = positions;
     const rainGeo = new THREE.BufferGeometry();
     rainGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    const rainMat = new THREE.LineBasicMaterial({
-      color: 0x7dd3fc,
+    this.rainMat = new THREE.LineBasicMaterial({
+      color: 0x93c5fd,
       transparent: true,
       opacity: 0.45,
     });
-    this.rainDrops = new THREE.LineSegments(rainGeo, rainMat);
+    this.rainDrops = new THREE.LineSegments(rainGeo, this.rainMat);
     winGroup.add(this.rainDrops);
 
+    this.tagInteractable(winGroup, 'window', 'Ventana · Asomarse a la calle noir');
     this.scene.add(winGroup);
   }
 
@@ -1197,7 +1258,8 @@ export class NoirOfficeScene {
       | 'postit'
       | 'folder'
       | 'printer'
-      | 'briefcase',
+      | 'briefcase'
+      | 'window',
     label: string,
   ): void {
     root.traverse((obj) => {
@@ -1208,6 +1270,7 @@ export class NoirOfficeScene {
   }
 
   public focusCamera(focus: CameraFocus): void {
+    this.activeFocus = focus;
     const preset = CAMERA_PRESETS[focus];
     this.targetPos.set(...preset.pos);
     this.targetLook.set(...preset.look);
@@ -1257,7 +1320,8 @@ export class NoirOfficeScene {
         | 'postit'
         | 'folder'
         | 'printer'
-        | 'briefcase';
+        | 'briefcase'
+        | 'window';
       if (target === 'postit' || target === 'folder') {
         this.focusCamera('computer');
       } else {
@@ -1281,12 +1345,44 @@ export class NoirOfficeScene {
     this.rafId = window.requestAnimationFrame(this.animate);
 
     const now = performance.now();
+    const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrameMs) / 1000));
+    this.lastFrameMs = now;
+    const elapsedSec = (now - this.startMs) / 1000;
 
-    // Smooth camera lerp
+    // Smooth camera lerp + subtle noir breathing sway when looking out the window
     const lerpFactor = this.reducedMotion ? 1 : 0.08;
     this.camera.position.lerp(this.targetPos, lerpFactor);
+    if (this.activeFocus === 'window' && !this.reducedMotion) {
+      this.camera.position.x += Math.sin(elapsedSec * 0.55) * 0.0015;
+      this.camera.position.y += Math.cos(elapsedSec * 0.42) * 0.001;
+    }
     this.currentLook.lerp(this.targetLook, lerpFactor);
     this.camera.lookAt(this.currentLook);
+
+    // Dynamic fog density (clearer when looking out onto the noir street)
+    if (this.scene.fog instanceof THREE.FogExp2) {
+      const targetFog = this.activeFocus === 'window' ? 0.036 : 0.078;
+      this.scene.fog.density += (targetFog - this.scene.fog.density) * (this.reducedMotion ? 1 : 0.08);
+    }
+
+    // Smoothly raise & flatten Venetian blinds when looking out the window
+    const targetOpen = this.activeFocus === 'window' ? 1 : 0;
+    this.blindsOpen += (targetOpen - this.blindsOpen) * (this.reducedMotion ? 1 : 0.09);
+    for (const s of this.windowSlats) {
+      s.mesh.position.y = THREE.MathUtils.lerp(s.closedY, s.openY, this.blindsOpen);
+      s.mesh.rotation.x = THREE.MathUtils.lerp(0.35, 0.05, this.blindsOpen);
+    }
+
+    // Update exterior Noir street (neon flicker, pedestrians, passing cars, lightning)
+    this.streetExterior?.update({
+      dt,
+      elapsedSec,
+      reducedMotion: this.reducedMotion,
+      isLookingOutWindow: this.activeFocus === 'window',
+      scene: this.scene,
+      rainMat: this.rainMat,
+      onThunder: () => this.callbacks.onThunder?.(),
+    });
 
     // Reactive 3D keyboard & individual keycap animation
     if (this.keyboardGroup) {

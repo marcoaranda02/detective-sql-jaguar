@@ -84,6 +84,8 @@ async function bootstrap(): Promise<void> {
           shell.openPrinterTray();
         } else if (target === 'briefcase') {
           shell.openBriefcase();
+        } else if (target === 'window') {
+          shell.setWindowView(true);
         } else if (target === 'corkboard') {
           shell.openTablero();
         } else if (target === 'cabinet') {
@@ -97,6 +99,9 @@ async function bootstrap(): Promise<void> {
       },
       onKeyTyped: () => {
         audio?.playKeyClick();
+      },
+      onThunder: () => {
+        audio?.playThunder();
       },
       onMonitorRect: (rect) => {
         shell.syncMonitorScreenRect(rect);

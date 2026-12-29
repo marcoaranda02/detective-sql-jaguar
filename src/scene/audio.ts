@@ -122,6 +122,41 @@ export class NoirAudio {
     }
   }
 
+  /** Deep noir thunder rumble synced to lightning flashes outside the window. */
+  public playThunder(): void {
+    if (this.muted) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+
+    const duration = 2.4;
+    const bufferSize = Math.floor(ctx.sampleRate * duration);
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < bufferSize; i++) {
+      const t = i / bufferSize;
+      const white = Math.random() * 2 - 1;
+      last = (last + 0.03 * white) / 1.03;
+      const env = Math.sin(Math.min(1, t * 5) * (Math.PI / 2)) * Math.pow(1 - t, 1.9);
+      data[i] = last * 5.2 * env;
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+
+    const lowpass = ctx.createBiquadFilter();
+    lowpass.type = 'lowpass';
+    lowpass.frequency.value = 160;
+
+    const gain = ctx.createGain();
+    gain.gain.value = 0.75;
+
+    src.connect(lowpass);
+    lowpass.connect(gain);
+    gain.connect(this.masterGain);
+    src.start();
+  }
+
   public playSuccessChime(): void {
     if (this.muted) return;
     const ctx = this.ensureContext();

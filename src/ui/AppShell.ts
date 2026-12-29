@@ -58,7 +58,16 @@ export interface AppShellCallbacks {
   onEvidenceUnlocked?: (level: LevelDefinition, totalCompleted: number) => void;
   onOpenModal?: (modal: 'archivero' | 'tablero' | 'acerca' | 'epilogo' | null) => void;
   onFocusCamera?: (
-    focus: 'overview' | 'computer' | 'notebook' | 'printer' | 'briefcase' | 'corkboard' | 'cabinet' | 'museum',
+    focus:
+      | 'overview'
+      | 'computer'
+      | 'notebook'
+      | 'printer'
+      | 'briefcase'
+      | 'window'
+      | 'corkboard'
+      | 'cabinet'
+      | 'museum',
   ) => void;
   onPrintRequested?: () => void;
   onPrintCollected?: () => void;
@@ -114,6 +123,7 @@ export class AppShell {
           <div class="topbar-actions">
             <button class="progress-pill" id="progress-pill" type="button" title="Abrir Expediente de Casos (Cap. 0–6)" style="cursor:pointer;">📂 0 / ${this.levels.length}</button>
             <button class="btn btn-amber" id="btn-notebook" type="button" aria-pressed="false">📓 Asomarse a la libreta</button>
+            <button class="btn" id="btn-window" type="button" title="Asomarse por la ventana a la calle noir">🪟 Ventana</button>
             <button class="btn" id="btn-printer" type="button" title="Ir a la Impresora 3D física">🖨️ Impresora</button>
             <button class="btn" id="btn-briefcase" type="button" title="Abrir Portafolio 3D de copias guardadas">💼 Portafolio (${this.progress.portfolioPrintouts.length})</button>
             <button class="btn" id="btn-toggle-3d" type="button">Oficina 3D</button>
@@ -166,6 +176,7 @@ export class AppShell {
         <button class="btn btn-primary" data-cam="computer" type="button">Computadora (SQL)</button>
         <button class="btn" data-cam="printer" type="button">🖨️ Impresora</button>
         <button class="btn" data-cam="briefcase" type="button">💼 Portafolio</button>
+        <button class="btn" data-cam="window" type="button">🪟 Ventana</button>
         <button class="btn" data-cam="corkboard" type="button">Tablero</button>
         <button class="btn" data-cam="cabinet" type="button">Archivero</button>
         <button class="btn" data-cam="museum" type="button">Maqueta Museo</button>
@@ -201,6 +212,7 @@ export class AppShell {
     this.nextBtnEl.addEventListener('click', () => this.goToNextLevel());
     this.progressPillEl.addEventListener('click', () => this.openCaseFolder());
 
+    this.root.querySelector('#btn-window')!.addEventListener('click', () => this.setWindowView(true));
     this.root.querySelector('#btn-printer')!.addEventListener('click', () => this.openPrinterTray());
     this.root.querySelector('#btn-briefcase')!.addEventListener('click', () => this.openBriefcase());
     this.root.querySelector('#btn-mastery')!.addEventListener('click', () => this.openMastery());
@@ -217,6 +229,8 @@ export class AppShell {
           this.closeModal();
         } else if (this.root.querySelector('#app-shell-root')?.classList.contains('notebook-reading')) {
           this.toggleNotebook(false);
+        } else if (this.root.querySelector('#app-shell-root')?.classList.contains('office-view')) {
+          this.setOfficeView(false);
         }
       }
     });
@@ -256,6 +270,7 @@ export class AppShell {
           | 'computer'
           | 'printer'
           | 'briefcase'
+          | 'window'
           | 'corkboard'
           | 'cabinet'
           | 'museum';
@@ -269,6 +284,20 @@ export class AppShell {
     });
 
     this.loadLevel(this.progress.currentLevelId);
+  }
+
+  public setWindowView(open: boolean): void {
+    const shellEl = this.root.querySelector('#app-shell-root');
+    const hudBar = this.root.querySelector('#scene-hud-bar') as HTMLElement | null;
+    const toggleBtn = this.root.querySelector('#btn-toggle-3d') as HTMLButtonElement | null;
+    if (!shellEl || !hudBar || !toggleBtn) return;
+
+    shellEl.classList.remove('notebook-reading');
+    this.storyMountEl.classList.add('collapsed');
+    shellEl.classList.toggle('office-view', open);
+    hudBar.style.display = open ? 'flex' : 'none';
+    toggleBtn.textContent = open ? 'Volver al Editor SQL' : 'Oficina 3D';
+    this.callbacks.onFocusCamera?.(open ? 'window' : 'computer');
   }
 
   public getProgress(): PlayerProgress {
