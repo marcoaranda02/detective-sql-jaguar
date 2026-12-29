@@ -980,6 +980,150 @@ body {
   opacity: 0.86;
 }
 
+/* =========================================================
+   Steampunk & Early Vintage IDE Terminal Aesthetic
+   ========================================================= */
+.steampunk-ide {
+  position: relative;
+  background:
+    radial-gradient(ellipse at center, rgba(16, 36, 26, 0.94) 0%, rgba(6, 12, 9, 0.98) 100%) !important;
+  border: 2px solid #b58638 !important;
+  border-radius: 4px !important;
+  box-shadow:
+    inset 0 0 26px rgba(78, 225, 160, 0.16),
+    inset 0 0 4px rgba(246, 196, 83, 0.45),
+    0 0 18px rgba(181, 134, 56, 0.22) !important;
+  font-family: 'JetBrains Mono', 'Fira Code', 'Courier New', ui-monospace, monospace;
+}
+
+.steampunk-ide::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.028) 0px,
+    rgba(255, 255, 255, 0.028) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  z-index: 2;
+}
+
+.ide-titlebar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 8px;
+  background: linear-gradient(90deg, #2b2113 0%, #3d2e19 50%, #261d11 100%);
+  border: 1px solid #9c7432;
+  border-radius: 2px;
+  position: relative;
+  z-index: 3;
+}
+
+.ide-title-text {
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #f6c453;
+  text-shadow: 0 0 8px rgba(246, 196, 83, 0.35);
+}
+
+.ide-btn {
+  padding: 3px 8px !important;
+  min-height: auto !important;
+  border-radius: 2px !important;
+  font-family: inherit;
+  font-size: 0.72rem !important;
+  letter-spacing: 0.04em;
+  background: #1a150e !important;
+  color: #f3d58d !important;
+  border: 1px solid #9c7432 !important;
+}
+
+.ide-btn:hover {
+  background: #2f2414 !important;
+  border-color: #f6c453 !important;
+}
+
+.ide-btn-run {
+  background: #173d28 !important;
+  color: #7dffb3 !important;
+  border-color: #4ee1a0 !important;
+}
+
+.ide-btn-run:hover {
+  background: #205437 !important;
+}
+
+.ide-btn-next {
+  background: #4d3512 !important;
+  color: #ffde82 !important;
+  border-color: #f6c453 !important;
+}
+
+.steampunk-ide .results-wrap {
+  background: #050a08;
+  border: 1px solid #594422;
+  border-radius: 2px;
+  position: relative;
+  z-index: 3;
+}
+
+.steampunk-ide .results-meta {
+  color: #c8a45c;
+  font-size: 0.74rem;
+}
+
+.steampunk-ide .sql-table {
+  font-family: 'JetBrains Mono', 'Courier New', ui-monospace, monospace;
+  font-size: 0.78rem;
+  border: 1px solid #35473a;
+}
+
+.steampunk-ide .sql-table th {
+  background: #18211b;
+  color: #f6c453;
+  text-transform: uppercase;
+  font-size: 0.72rem;
+  border: 1px solid #3c4f41;
+  padding: 5px 7px;
+}
+
+.steampunk-ide .sql-table td {
+  color: #a9f5c0;
+  border: 1px solid #223027;
+  padding: 4px 7px;
+}
+
+.steampunk-ide .feedback-banner {
+  border-radius: 2px;
+  font-size: 0.78rem;
+  padding: 6px 9px;
+  position: relative;
+  z-index: 3;
+}
+
+.ide-statusbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 8px;
+  background: #1d170f;
+  border-top: 1px solid #7a5a26;
+  color: #c99d4e;
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  position: relative;
+  z-index: 3;
+}
+
+
 
 
 

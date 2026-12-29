@@ -121,24 +121,29 @@ export class AppShell {
         <main class="workspace">
           <section class="panel notebook-panel collapsed" id="story-mount" aria-label="Libreta del detective"></section>
 
-          <section class="panel terminal-monitor-panel" aria-label="Monitor y Terminal SQL">
-            <div class="editor-toolbar">
-              <strong id="right-panel-title" style="font-size:0.88rem; color: var(--jade);">Monitor CRT · Terminal MySQL</strong>
-              <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                <button class="btn" id="btn-reset-db" type="button" title="Reiniciar base de datos del nivel">Reiniciar BD</button>
-                <button class="btn btn-primary" id="btn-run-sql" type="button" title="Enter o Ctrl/Cmd+Enter para ejecutar; Shift+Enter para nueva línea">Ejecutar (Enter)</button>
-                <button class="btn btn-amber" id="btn-next-level" type="button" style="display:none;">Siguiente nivel →</button>
+          <section class="panel terminal-monitor-panel steampunk-ide" aria-label="Monitor y Terminal SQL">
+            <div class="ide-titlebar">
+              <span id="right-panel-title" class="ide-title-text">╔═[ MYSQL-IDE v1.4 · PUERTO BRUMA ]═╗</span>
+              <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                <button class="btn ide-btn" id="btn-reset-db" type="button" title="Reiniciar base de datos del nivel">[RST]</button>
+                <button class="btn ide-btn ide-btn-run" id="btn-run-sql" type="button" title="Enter o Ctrl/Cmd+Enter para ejecutar; Shift+Enter para nueva línea">[ENTER] EJECUTAR</button>
+                <button class="btn ide-btn ide-btn-next" id="btn-next-level" type="button" style="display:none;">[SIG →]</button>
               </div>
             </div>
 
-            <div id="sql-panel-inner" style="display:flex; flex-direction:column; gap:10px; flex:1;">
+            <div id="sql-panel-inner" style="display:flex; flex-direction:column; gap:6px; flex:1;">
               <div id="editor-host"></div>
               <div id="feedback-banner" class="feedback-banner" role="status" aria-live="polite"></div>
               <div id="results-wrap" class="results-wrap">
-                <div class="results-meta">Ejecuta una consulta o prueba <code>SHOW TABLES;</code> para explorar la base de datos.</div>
+                <div class="results-meta">&gt; READY. Escribe SQL o <code>SHOW TABLES;</code> y pulsa ENTER.</div>
               </div>
             </div>
             <div id="sim-widget-host" style="display:none;"></div>
+            <div class="ide-statusbar" aria-hidden="true">
+              <span>SYS: SQL-WASM</span>
+              <span>ENTER=RUN · SHIFT+ENTER=NL</span>
+              <span>CRT: 60Hz</span>
+            </div>
           </section>
 
           <aside class="postits-rack" id="postits-rack" aria-label="Post-its de pistas"></aside>
@@ -425,8 +430,8 @@ export class AppShell {
       resetBtn.style.display = 'inline-block';
       rightTitle.textContent =
         level.mode === 'readwrite'
-          ? 'Terminal MySQL (Simulación · Escritura habilitada)'
-          : 'Terminal MySQL (Simulación · Solo lectura)';
+          ? '╔═[ MYSQL-IDE v1.4 · LECTURA/ESCRITURA ]═╗'
+          : '╔═[ MYSQL-IDE v1.4 · SOLO LECTURA ]═╗';
     }
 
     this.renderLevelStrip();

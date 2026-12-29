@@ -266,7 +266,6 @@ export class NoirOfficeScene {
 
     const chassisMat = new THREE.MeshStandardMaterial({ color: 0x2b3342, roughness: 0.5, metalness: 0.15 });
     const darkTrimMat = new THREE.MeshStandardMaterial({ color: 0x171d27, roughness: 0.65 });
-    const accentMetal = new THREE.MeshStandardMaterial({ color: 0x5c6a80, metalness: 0.5, roughness: 0.35 });
 
     // 1. Desktop CPU base unit
     const cpuBox = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.16, 0.58), chassisMat);
@@ -337,12 +336,33 @@ export class NoirOfficeScene {
     bezelR.position.set(0.595, 0.67, 0.145);
     group.add(bezelR);
 
+    // Steampunk brass corner rivets & front nameplate on CRT bezel
+    const brassRivetMat = new THREE.MeshStandardMaterial({
+      color: 0xd4aa55,
+      metalness: 0.75,
+      roughness: 0.28,
+    });
+    const rivetCoords: [number, number][] = [
+      [-0.59, 1.05],
+      [0.59, 1.05],
+      [-0.59, 0.28],
+      [0.59, 0.28],
+    ];
+    rivetCoords.forEach(([rx, ry]) => {
+      const rivet = new THREE.Mesh(new THREE.SphereGeometry(0.016, 6, 6), brassRivetMat);
+      rivet.position.set(rx, ry, 0.172);
+      group.add(rivet);
+    });
+    const crtPlaque = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.028, 0.012), brassRivetMat);
+    crtPlaque.position.set(-0.34, 0.275, 0.17);
+    group.add(crtPlaque);
+
     // Monitor front control knobs & green power LED
-    const knob1 = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.025, 8), accentMetal);
+    const knob1 = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.026, 8), brassRivetMat);
     knob1.rotation.x = Math.PI / 2;
     knob1.position.set(0.46, 0.275, 0.17);
     group.add(knob1);
-    const knob2 = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.025, 8), accentMetal);
+    const knob2 = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.026, 8), brassRivetMat);
     knob2.rotation.x = Math.PI / 2;
     knob2.position.set(0.39, 0.275, 0.17);
     group.add(knob2);
