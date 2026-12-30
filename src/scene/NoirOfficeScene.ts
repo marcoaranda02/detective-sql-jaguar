@@ -1393,10 +1393,15 @@ export class NoirOfficeScene {
   }
 
   /**
-   * Second 3D Physical Diorama: Relational Database Schema ("Maqueta BD")
-   * Represents the 5 tables of El Jaguar de Jade as stacked 3D row towers on a
-   * brass-trimmed walnut pedestal, linked by glowing 3D Foreign Key (1:N) pipes
-   * with animated data pulses so the player can inspect PK/FK relationships physically.
+   * Second 3D Physical Diorama: Tangible Relational Database ("Maqueta BD")
+   * Each SQL table is represented as a physical detective artifact on a 360° turntable:
+   * - empleados (8): Open manila personnel dossier with 8 stacked employee ID cards + brass clip
+   * - salas (5): Unrolled blue architectural museum blueprint + brass ruler
+   * - accesos (10): Guardhouse logbook opened to 10 timestamp entries + fountain pen + rubber stamp
+   * - llamadas (6): Noir reel-to-reel wiretap recorder + 6 pink call-log slips (double FK!)
+   * - depositos (6): Stack of 6 perforated bank deposit receipts with "PAGADO" stamp + clip
+   * Linked by physical brass pushpins, color-coded investigation strings, animated pulse beads,
+   * and double-sided 1:N FK relation tags.
    */
   private buildSchemaDiorama(): void {
     const root = new THREE.Group();
@@ -1405,7 +1410,10 @@ export class NoirOfficeScene {
 
     const woodMat = new THREE.MeshStandardMaterial({ color: 0x221914, roughness: 0.72 });
     const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4aa55, metalness: 0.75, roughness: 0.26 });
-    const plinthMat = new THREE.MeshStandardMaterial({ color: 0x101825, roughness: 0.5, metalness: 0.22 });
+    const feltMat = new THREE.MeshStandardMaterial({ color: 0x10221d, roughness: 0.88, metalness: 0.05 });
+    const paperMat = new THREE.MeshStandardMaterial({ color: 0xefe6cf, roughness: 0.85 });
+    const manilaMat = new THREE.MeshStandardMaterial({ color: 0xc99c58, roughness: 0.78 });
+    const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x2a3444, metalness: 0.65, roughness: 0.35 });
 
     // Stationary pedestal stand (height 0.92)
     const baseFoot = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.08, 0.86), woodMat);
@@ -1418,7 +1426,7 @@ export class NoirOfficeScene {
     pillar.castShadow = true;
     root.add(pillar);
 
-    // Brass bearing collar + rotating turntable ring on top of pedestal
+    // Brass bearing collar + rotating turntable ring
     const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.4, 0.055, 24), brassMat);
     collar.position.set(0, 0.89, 0);
     root.add(collar);
@@ -1428,45 +1436,45 @@ export class NoirOfficeScene {
     gearRing.position.set(0, 0.915, 0);
     root.add(gearRing);
 
-    // Rotating 360° turntable assembly for the entire relational database board
+    // Rotating 360° turntable evidence board
     const group = new THREE.Group();
     this.schemaTurntable = group;
     root.add(group);
 
-    // Tabletop plinth (y = 0.955)
-    const tableTop = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.065, 1.32), woodMat);
+    // Mahogany frame + dark detective baize felt mat (y = 0.955..1.03)
+    const tableTop = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.065, 1.38), woodMat);
     tableTop.position.set(0, 0.955, 0);
     tableTop.castShadow = true;
     tableTop.receiveShadow = true;
     group.add(tableTop);
 
-    const boardY = 1.008;
-    const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.04, 1.2), plinthMat);
-    plinth.position.set(0, boardY, 0);
-    group.add(plinth);
+    const boardY = 1.005;
+    const feltBoard = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.036, 1.24), feltMat);
+    feltBoard.position.set(0, boardY, 0);
+    group.add(feltBoard);
 
-    // Brass border rails on all 4 sides + 4 brass corner posts
-    const railFB = new THREE.BoxGeometry(1.62, 0.025, 0.022);
-    for (const rz of [-0.6, 0.6]) {
+    // Brass border rails + 4 corner studs
+    const railFB = new THREE.BoxGeometry(1.66, 0.024, 0.022);
+    for (const rz of [-0.62, 0.62]) {
       const rail = new THREE.Mesh(railFB, brassMat);
-      rail.position.set(0, boardY + 0.02, rz);
+      rail.position.set(0, boardY + 0.018, rz);
       group.add(rail);
     }
-    const railLR = new THREE.BoxGeometry(0.022, 0.025, 1.22);
-    for (const rx of [-0.8, 0.8]) {
+    const railLR = new THREE.BoxGeometry(0.022, 0.024, 1.26);
+    for (const rx of [-0.82, 0.82]) {
       const rail = new THREE.Mesh(railLR, brassMat);
-      rail.position.set(rx, boardY + 0.02, 0);
+      rail.position.set(rx, boardY + 0.018, 0);
       group.add(rail);
     }
-    for (const cx of [-0.8, 0.8]) {
-      for (const cz of [-0.6, 0.6]) {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.075, 8), brassMat);
-        post.position.set(cx, boardY + 0.036, cz);
+    for (const cx of [-0.82, 0.82]) {
+      for (const cz of [-0.62, 0.62]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.024, 0.065, 8), brassMat);
+        post.position.set(cx, boardY + 0.032, cz);
         group.add(post);
       }
     }
 
-    // Front & back brass title plaques so it reads cleanly when spun 180°
+    // Front & back brass plaques
     const plaqueCanvas = document.createElement('canvas');
     plaqueCanvas.width = 512;
     plaqueCanvas.height = 64;
@@ -1478,227 +1486,476 @@ export class NoirOfficeScene {
       pctx.lineWidth = 4;
       pctx.strokeRect(4, 4, 504, 56);
       pctx.fillStyle = '#f6d27a';
-      pctx.font = 'bold 23px monospace';
+      pctx.font = 'bold 22px monospace';
       pctx.textAlign = 'center';
       pctx.textBaseline = 'middle';
-      pctx.fillText('MAQUETA RELACIONAL · 5 TABLAS (360°)', 256, 33);
+      pctx.fillText('BASE DE DATOS FÍSICA · 5 DOCUMENTOS (360°)', 256, 33);
     }
     const plaqueTex = new THREE.CanvasTexture(plaqueCanvas);
     const plaqueFront = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.88, 0.085),
+      new THREE.PlaneGeometry(0.92, 0.082),
       new THREE.MeshBasicMaterial({ map: plaqueTex }),
     );
-    plaqueFront.position.set(0, 0.955, 0.662);
+    plaqueFront.position.set(0, 0.955, 0.692);
     group.add(plaqueFront);
 
     const plaqueBack = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.88, 0.085),
+      new THREE.PlaneGeometry(0.92, 0.082),
       new THREE.MeshBasicMaterial({ map: plaqueTex }),
     );
-    plaqueBack.position.set(0, 0.955, -0.662);
+    plaqueBack.position.set(0, 0.955, -0.692);
     plaqueBack.rotation.y = Math.PI;
     group.add(plaqueBack);
 
-    // Subtle etched blueprint grid on top of plinth (non-raycastable)
-    const gridPts: THREE.Vector3[] = [];
-    for (let x = -0.72; x <= 0.721; x += 0.18) {
-      gridPts.push(new THREE.Vector3(x, boardY + 0.022, -0.54));
-      gridPts.push(new THREE.Vector3(x, boardY + 0.022, 0.54));
-    }
-    for (let z = -0.54; z <= 0.541; z += 0.18) {
-      gridPts.push(new THREE.Vector3(-0.72, boardY + 0.022, z));
-      gridPts.push(new THREE.Vector3(0.72, boardY + 0.022, z));
-    }
-    const gridLines = new THREE.LineSegments(
-      new THREE.BufferGeometry().setFromPoints(gridPts),
-      new THREE.LineBasicMaterial({ color: 0x26415e, transparent: true, opacity: 0.48 }),
-    );
-    gridLines.raycast = () => {};
-    group.add(gridLines);
-
-    // Central brass relational compass medallion on the blueprint surface
-    const compassRing = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.007, 6, 20), brassMat);
-    compassRing.rotation.x = Math.PI / 2;
-    compassRing.position.set(0, boardY + 0.024, -0.02);
-    group.add(compassRing);
-
-    // Dedicated soft overhead light for crisp readability from all 360° angles
-    const schemaLight = new THREE.PointLight(0x7dd3fc, 2.2, 3.8, 1.7);
-    schemaLight.position.set(0, 2.02, 0.15);
+    // Warm overhead inspection lamp illuminating all 5 physical documents
+    const schemaLight = new THREE.PointLight(0xffe6b3, 2.35, 3.8, 1.6);
+    schemaLight.position.set(0, 2.02, 0.12);
     group.add(schemaLight);
 
-    interface TableSpec {
-      name: string;
-      rows: number;
-      pos: [number, number];
-      colorHex: number;
-      cssColor: string;
-      lines: string[];
-    }
+    const surfaceY = boardY + 0.019;
 
-    const tables: TableSpec[] = [
-      {
-        name: 'empleados',
-        rows: 8,
-        pos: [-0.46, -0.24],
-        colorHex: 0x4ee1a0,
-        cssColor: '#4ee1a0',
-        lines: ['🔑 PK id (INT)', 'nombre, puesto (TEXT)', 'salario, estatura_cm'],
-      },
-      {
-        name: 'salas',
-        rows: 5,
-        pos: [0.46, -0.26],
-        colorHex: 0xf6c453,
-        cssColor: '#f6c453',
-        lines: ['🔑 PK id (INT)', 'nombre (TEXT)', 'piso (INT)'],
-      },
-      {
-        name: 'accesos',
-        rows: 10,
-        pos: [0.02, 0.22],
-        colorHex: 0x56d8ff,
-        cssColor: '#56d8ff',
-        lines: ['🔑 PK id (INT)', '🔗 FK empleado_id', '🔗 FK sala_id, fecha_hora'],
-      },
-      {
-        name: 'llamadas',
-        rows: 6,
-        pos: [-0.54, 0.28],
-        colorHex: 0xff6b81,
-        cssColor: '#ff6b81',
-        lines: ['🔑 PK id (INT)', '🔗 FK origen_id', '🔗 FK destino_id, duracion'],
-      },
-      {
-        name: 'depositos',
-        rows: 6,
-        pos: [0.54, 0.26],
-        colorHex: 0xb388ff,
-        cssColor: '#b388ff',
-        lines: ['🔑 PK id (INT)', '🔗 FK empleado_id', 'fecha, monto, concepto'],
-      },
-    ];
+    // Helper: double-sided upright evidence tag card perched on a brass pin above each artifact
+    const addSchemaCard = (
+      parent: THREE.Group,
+      title: string,
+      subtitle: string,
+      lines: string[],
+      cssColor: string,
+      yPos: number,
+    ) => {
+      const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.012, 0.11, 6), brassMat);
+      stand.position.set(0, yPos - 0.08, -0.14);
+      parent.add(stand);
 
-    const tableCenters = new Map<string, THREE.Vector3>();
-    const baseTopY = boardY + 0.02;
-
-    for (const t of tables) {
-      const tower = new THREE.Group();
-      tower.position.set(t.pos[0], baseTopY, t.pos[1]);
-
-      const layerH = 0.026;
-      const gap = 0.008;
-      const w = 0.34;
-      const d = 0.24;
-      const stackH = t.rows * (layerH + gap);
-
-      // Stepped brass base socket
-      const socket = new THREE.Mesh(new THREE.BoxGeometry(w + 0.05, 0.02, d + 0.05), brassMat);
-      socket.position.y = 0.01;
-      tower.add(socket);
-
-      // Stacked physical row plates (1 plate per row in seed.sql, alternating subtle shade)
-      const plateMatA = new THREE.MeshStandardMaterial({
-        color: 0x1a2638,
-        emissive: t.colorHex,
-        emissiveIntensity: 0.16,
-        roughness: 0.42,
-        metalness: 0.25,
-      });
-      const plateMatB = new THREE.MeshStandardMaterial({
-        color: 0x223248,
-        emissive: t.colorHex,
-        emissiveIntensity: 0.24,
-        roughness: 0.4,
-        metalness: 0.28,
-      });
-      for (let i = 0; i < t.rows; i++) {
-        const plate = new THREE.Mesh(
-          new THREE.BoxGeometry(w, layerH, d),
-          i % 2 === 0 ? plateMatA : plateMatB,
-        );
-        plate.position.y = 0.024 + i * (layerH + gap) + layerH / 2;
-        plate.castShadow = true;
-        tower.add(plate);
-      }
-
-      // Glowing cap representing the table header / Primary Key
-      const capY = 0.024 + stackH + 0.014;
-      const cap = new THREE.Mesh(
-        new THREE.BoxGeometry(w + 0.025, 0.026, d + 0.025),
-        new THREE.MeshStandardMaterial({
-          color: t.colorHex,
-          emissive: t.colorHex,
-          emissiveIntensity: 0.68,
-          roughness: 0.25,
-        }),
-      );
-      cap.position.y = capY;
-      tower.add(cap);
-
-      // Physical 3D golden Primary Key (PK) miniature emblem on top corner of each table
-      const pkHead = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.005, 6, 12), brassMat);
-      pkHead.position.set(-w / 2 + 0.03, capY + 0.035, d / 2 - 0.02);
-      tower.add(pkHead);
-      const pkStem = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.024, 0.006), brassMat);
-      pkStem.position.set(-w / 2 + 0.03, capY + 0.016, d / 2 - 0.02);
-      tower.add(pkStem);
-
-      // Brass card holder bracket + double-sided upright CanvasTexture schema card (readable 360°)
-      const holder = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.03), brassMat);
-      holder.position.set(0, capY + 0.025, 0);
-      tower.add(holder);
-
-      const cardCanvas = document.createElement('canvas');
-      cardCanvas.width = 340;
-      cardCanvas.height = 186;
-      const ctx = cardCanvas.getContext('2d');
+      const c = document.createElement('canvas');
+      c.width = 360;
+      c.height = 196;
+      const ctx = c.getContext('2d');
       if (ctx) {
-        ctx.fillStyle = '#0b121d';
-        ctx.fillRect(0, 0, 340, 186);
-        ctx.strokeStyle = t.cssColor;
+        ctx.fillStyle = '#0b121c';
+        ctx.fillRect(0, 0, 360, 196);
+        ctx.strokeStyle = cssColor;
         ctx.lineWidth = 6;
-        ctx.strokeRect(4, 4, 332, 178);
+        ctx.strokeRect(4, 4, 352, 188);
 
-        ctx.fillStyle = t.cssColor;
-        ctx.fillRect(4, 4, 332, 48);
+        ctx.fillStyle = cssColor;
+        ctx.fillRect(4, 4, 352, 46);
         ctx.fillStyle = '#071018';
-        ctx.font = 'bold 26px monospace';
+        ctx.font = 'bold 24px monospace';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillText(`${t.name} (${t.rows})`, 16, 29);
+        ctx.fillText(title, 14, 28);
 
-        ctx.font = 'bold 19px monospace';
-        t.lines.forEach((line, idx) => {
+        ctx.fillStyle = '#9ec5e6';
+        ctx.font = 'italic 16px sans-serif';
+        ctx.fillText(subtitle, 14, 68);
+
+        ctx.font = 'bold 18px monospace';
+        lines.forEach((line, idx) => {
           ctx.fillStyle = line.includes('PK')
             ? '#f6c453'
             : line.includes('FK')
               ? '#7dd3fc'
-              : '#d8e3f2';
-          ctx.fillText(line, 14, 80 + idx * 34);
+              : '#e2ebf6';
+          ctx.fillText(line, 14, 102 + idx * 30);
         });
       }
-      const cardTex = new THREE.CanvasTexture(cardCanvas);
-      const cardFront = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.39, 0.215),
-        new THREE.MeshBasicMaterial({ map: cardTex }),
+      const tex = new THREE.CanvasTexture(c);
+      const front = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.41, 0.22),
+        new THREE.MeshBasicMaterial({ map: tex }),
       );
-      cardFront.position.set(0, capY + 0.135, 0.008);
-      tower.add(cardFront);
+      front.position.set(0, yPos + 0.06, -0.132);
+      parent.add(front);
 
-      const cardBack = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.39, 0.215),
-        new THREE.MeshBasicMaterial({ map: cardTex }),
+      const back = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.41, 0.22),
+        new THREE.MeshBasicMaterial({ map: tex }),
       );
-      cardBack.position.set(0, capY + 0.135, -0.008);
-      cardBack.rotation.y = Math.PI;
-      tower.add(cardBack);
+      back.position.set(0, yPos + 0.06, -0.148);
+      back.rotation.y = Math.PI;
+      parent.add(back);
+    };
 
-      group.add(tower);
-      tableCenters.set(t.name, new THREE.Vector3(t.pos[0], baseTopY + capY + 0.015, t.pos[1]));
+    const pinAnchors = new Map<string, THREE.Vector3>();
+
+    // =========================================================================
+    // 1. EMPLEADOS (8): Open Manila Personnel Dossier + 8 stacked ID Cards
+    // =========================================================================
+    const empGroup = new THREE.Group();
+    empGroup.position.set(-0.48, surfaceY, -0.26);
+    empGroup.rotation.y = 0.08;
+
+    const folderBase = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.014, 0.36), manilaMat);
+    folderBase.position.y = 0.007;
+    empGroup.add(folderBase);
+
+    const folderTab = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.014, 0.05), manilaMat);
+    folderTab.position.set(-0.12, 0.007, -0.2);
+    empGroup.add(folderTab);
+
+    // 8 physical stacked personnel sheets with slightly staggered angles
+    for (let i = 0; i < 8; i++) {
+      const sheet = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.008, 0.3), paperMat);
+      sheet.position.set(0, 0.018 + i * 0.009, 0);
+      sheet.rotation.y = ((i % 3) - 1) * 0.025;
+      empGroup.add(sheet);
     }
 
-    // Physical 3D Foreign Key (1:N) curved tubes + brass flanges + floating FK labels + animated pulse beads
+    // Printed top personnel file sheet with silhouette portrait & columns
+    const empCanvas = document.createElement('canvas');
+    empCanvas.width = 256;
+    empCanvas.height = 192;
+    const ectx = empCanvas.getContext('2d');
+    if (ectx) {
+      ectx.fillStyle = '#f5ecd7';
+      ectx.fillRect(0, 0, 256, 192);
+      ectx.fillStyle = '#1b4332';
+      ectx.fillRect(0, 0, 256, 34);
+      ectx.fillStyle = '#ffffff';
+      ectx.font = 'bold 18px monospace';
+      ectx.fillText('FICHA DE EMPLEADOS (8)', 12, 23);
+      // ID photo box
+      ectx.fillStyle = '#2b3a4a';
+      ectx.fillRect(14, 48, 56, 68);
+      ectx.fillStyle = '#8fa4bd';
+      ectx.beginPath();
+      ectx.arc(42, 72, 13, 0, Math.PI * 2);
+      ectx.fill();
+      ectx.fillRect(24, 90, 36, 22);
+      // Lines
+      ectx.fillStyle = '#24292f';
+      ectx.font = 'bold 13px monospace';
+      ectx.fillText('ID: 1..8 (PK)', 82, 64);
+      ectx.fillText('Ana Robles · Dir.', 82, 84);
+      ectx.fillText('Elena Cruz · Cur.', 82, 102);
+      ectx.fillText('Fabian O. · Tec.', 82, 120);
+      ectx.fillStyle = '#6e4f28';
+      ectx.fillText('salario | estatura_cm', 14, 152);
+      ectx.strokeStyle = '#1b4332';
+      ectx.lineWidth = 3;
+      ectx.strokeRect(14, 162, 228, 18);
+    }
+    const empTopSheet = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.39, 0.29),
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(empCanvas) }),
+    );
+    empTopSheet.rotation.x = -Math.PI / 2;
+    empTopSheet.position.set(0, 0.088, 0);
+    empGroup.add(empTopSheet);
+
+    // Brass binder clip holding the personnel dossier
+    const clip = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.025, 0.03), brassMat);
+    clip.position.set(-0.14, 0.095, -0.14);
+    empGroup.add(clip);
+
+    addSchemaCard(
+      empGroup,
+      '📁 empleados (8)',
+      'Expediente de personal',
+      ['🔑 PK id (INT)', 'nombre, puesto', 'salario, estatura_cm'],
+      '#4ee1a0',
+      0.24,
+    );
+    group.add(empGroup);
+    pinAnchors.set('empleados', new THREE.Vector3(-0.48, surfaceY + 0.095, -0.22));
+
+    // =========================================================================
+    // 2. SALAS (5): Unrolled Blue Architectural Museum Blueprint + Brass Ruler
+    // =========================================================================
+    const salasGroup = new THREE.Group();
+    salasGroup.position.set(0.48, surfaceY, -0.26);
+    salasGroup.rotation.y = -0.08;
+
+    // Rolled blueprint edges on left & right
+    const bpMat = new THREE.MeshStandardMaterial({ color: 0x163d6b, roughness: 0.75 });
+    for (const rx of [-0.24, 0.24]) {
+      const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.34, 12), bpMat);
+      roll.rotation.x = Math.PI / 2;
+      roll.position.set(rx, 0.026, 0);
+      salasGroup.add(roll);
+    }
+
+    const bpCanvas = document.createElement('canvas');
+    bpCanvas.width = 256;
+    bpCanvas.height = 192;
+    const bctx = bpCanvas.getContext('2d');
+    if (bctx) {
+      bctx.fillStyle = '#123663';
+      bctx.fillRect(0, 0, 256, 192);
+      bctx.strokeStyle = '#7dd3fc';
+      bctx.lineWidth = 3;
+      bctx.strokeRect(10, 10, 236, 172);
+      // 5 museum rooms blueprint boxes
+      bctx.strokeRect(22, 42, 72, 54);
+      bctx.strokeRect(100, 42, 76, 54);
+      bctx.strokeRect(182, 42, 52, 54);
+      bctx.strokeRect(22, 106, 98, 60);
+      bctx.strokeRect(126, 106, 108, 60);
+      bctx.fillStyle = '#f6c453';
+      bctx.font = 'bold 16px monospace';
+      bctx.fillText('PLANO DE SALAS (5)', 18, 30);
+      bctx.fillStyle = '#d8f1ff';
+      bctx.font = 'bold 13px monospace';
+      bctx.fillText('3 Taller', 28, 72);
+      bctx.fillText('4 Boveda', 106, 72);
+      bctx.fillText('5 Cam', 186, 72);
+      bctx.fillText('1 Vestibulo', 30, 140);
+      bctx.fillText('2 Sala Maya', 136, 140);
+    }
+    const bpSheet = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.46, 0.33),
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(bpCanvas) }),
+    );
+    bpSheet.rotation.x = -Math.PI / 2;
+    bpSheet.position.set(0, 0.014, 0);
+    salasGroup.add(bpSheet);
+
+    // Brass drafting ruler resting diagonally on blueprint
+    const ruler = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.008, 0.036), brassMat);
+    ruler.position.set(0.02, 0.02, 0.13);
+    ruler.rotation.y = 0.18;
+    salasGroup.add(ruler);
+
+    addSchemaCard(
+      salasGroup,
+      '🗺️ salas (5)',
+      'Plano arquitectónico',
+      ['🔑 PK id (INT)', 'nombre (TEXT)', 'piso (0, 1, 2)'],
+      '#f6c453',
+      0.24,
+    );
+    group.add(salasGroup);
+    pinAnchors.set('salas', new THREE.Vector3(0.48, surfaceY + 0.03, -0.22));
+
+    // =========================================================================
+    // 3. ACCESOS (10): Open Guardhouse Logbook + Fountain Pen + Rubber Stamp
+    // =========================================================================
+    const accGroup = new THREE.Group();
+    accGroup.position.set(0.02, surfaceY, 0.24);
+
+    // Hardcover logbook binding + 2 open pages
+    const bookCover = new THREE.Mesh(
+      new THREE.BoxGeometry(0.48, 0.026, 0.34),
+      new THREE.MeshStandardMaterial({ color: 0x1a314d, roughness: 0.7 }),
+    );
+    bookCover.position.y = 0.013;
+    accGroup.add(bookCover);
+
+    const logCanvas = document.createElement('canvas');
+    logCanvas.width = 256;
+    logCanvas.height = 192;
+    const lctx = logCanvas.getContext('2d');
+    if (lctx) {
+      lctx.fillStyle = '#f3ebd8';
+      lctx.fillRect(0, 0, 256, 192);
+      lctx.fillStyle = '#c8bca0';
+      lctx.fillRect(126, 0, 4, 192); // center spine crease
+      lctx.fillStyle = '#0d47a1';
+      lctx.font = 'bold 15px monospace';
+      lctx.fillText('BITACORA ACCESOS', 10, 22);
+      lctx.fillText('(10 REGISTROS)', 138, 22);
+      lctx.fillStyle = '#263238';
+      lctx.font = '12px monospace';
+      for (let r = 0; r < 5; r++) {
+        const y = 48 + r * 26;
+        lctx.fillText(`#${r + 1} emp->sala`, 10, y);
+        lctx.fillText(`#${r + 6} 22:1${r}:00`, 138, y);
+        lctx.fillStyle = '#90caf9';
+        lctx.fillRect(8, y + 6, 112, 1.5);
+        lctx.fillRect(136, y + 6, 112, 1.5);
+        lctx.fillStyle = '#263238';
+      }
+    }
+    const logPages = new THREE.Mesh(
+      new THREE.BoxGeometry(0.44, 0.022, 0.31),
+      [
+        paperMat,
+        paperMat,
+        new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(logCanvas) }),
+        paperMat,
+        paperMat,
+        paperMat,
+      ],
+    );
+    logPages.position.y = 0.036;
+    accGroup.add(logPages);
+
+    // Fountain pen + wooden rubber stamp beside logbook
+    const pen = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.006, 0.24, 8), darkMetalMat);
+    pen.rotation.z = Math.PI / 2;
+    pen.rotation.y = 0.35;
+    pen.position.set(0.05, 0.055, 0.14);
+    accGroup.add(pen);
+
+    const stampBase = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.024, 0.045), woodMat);
+    stampBase.position.set(-0.18, 0.06, 0.13);
+    accGroup.add(stampBase);
+    const stampKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.022, 0.04, 8), brassMat);
+    stampKnob.position.set(-0.18, 0.09, 0.13);
+    accGroup.add(stampKnob);
+
+    addSchemaCard(
+      accGroup,
+      '📋 accesos (10)',
+      'Bitácora de guardia',
+      ['🔑 PK id (INT)', '🔗 FK empleado_id', '🔗 FK sala_id, fecha_hora'],
+      '#56d8ff',
+      0.24,
+    );
+    group.add(accGroup);
+    pinAnchors.set('accesos', new THREE.Vector3(0.02, surfaceY + 0.055, 0.22));
+
+    // =========================================================================
+    // 4. LLAMADAS (6): Noir Wiretap Tape Recorder + 6 Pink Call-Log Tickets
+    // =========================================================================
+    const callGroup = new THREE.Group();
+    callGroup.position.set(-0.56, surfaceY, 0.28);
+    callGroup.rotation.y = 0.14;
+
+    // Vintage reel-to-reel recorder box
+    const recorder = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.07, 0.24), darkMetalMat);
+    recorder.position.set(-0.04, 0.035, -0.02);
+    recorder.castShadow = true;
+    callGroup.add(recorder);
+
+    // Two spinning-style tape reels on top
+    for (const rx of [-0.11, 0.03]) {
+      const reel = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.016, 14), brassMat);
+      reel.position.set(rx, 0.078, -0.04);
+      callGroup.add(reel);
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.022, 8), darkMetalMat);
+      hub.position.set(rx, 0.08, -0.04);
+      callGroup.add(hub);
+    }
+
+    // Stack of 6 pink telephone-switchboard call tickets beside recorder
+    const slipMat = new THREE.MeshStandardMaterial({ color: 0xf7b2bd, roughness: 0.85 });
+    for (let i = 0; i < 6; i++) {
+      const slip = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.008, 0.22), slipMat);
+      slip.position.set(0.14, 0.008 + i * 0.009, 0.04);
+      slip.rotation.y = ((i % 2) - 0.5) * 0.08;
+      callGroup.add(slip);
+    }
+    const slipCanvas = document.createElement('canvas');
+    slipCanvas.width = 160;
+    slipCanvas.height = 192;
+    const sctx = slipCanvas.getContext('2d');
+    if (sctx) {
+      sctx.fillStyle = '#ffd6de';
+      sctx.fillRect(0, 0, 160, 192);
+      sctx.fillStyle = '#9d174d';
+      sctx.fillRect(0, 0, 160, 34);
+      sctx.fillStyle = '#ffffff';
+      sctx.font = 'bold 16px monospace';
+      sctx.fillText('LLAMADAS (6)', 16, 23);
+      sctx.fillStyle = '#3b0722';
+      sctx.font = 'bold 14px monospace';
+      sctx.fillText('ORIGEN -> DEST', 12, 62);
+      sctx.fillText('21:55  45s', 12, 92);
+      sctx.fillText('22:15  20s', 12, 118);
+      sctx.fillText('23:05 180s', 12, 144);
+      sctx.fillStyle = '#be123c';
+      sctx.fillText('DOBLE FK EMP', 12, 174);
+    }
+    const topSlip = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.17, 0.21),
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(slipCanvas) }),
+    );
+    topSlip.rotation.x = -Math.PI / 2;
+    topSlip.position.set(0.14, 0.064, 0.04);
+    callGroup.add(topSlip);
+
+    addSchemaCard(
+      callGroup,
+      '☎️ llamadas (6)',
+      'Cinta y tickets telefónicos',
+      ['🔑 PK id (INT)', '🔗 FK origen_id', '🔗 FK destino_id, duracion'],
+      '#ff6b81',
+      0.24,
+    );
+    group.add(callGroup);
+    pinAnchors.set('llamadas', new THREE.Vector3(-0.54, surfaceY + 0.085, 0.26));
+
+    // =========================================================================
+    // 5. DEPOSITOS (6): Stack of 6 Bank Deposit Receipts + "PAGADO" Stamp + Clip
+    // =========================================================================
+    const depGroup = new THREE.Group();
+    depGroup.position.set(0.56, surfaceY, 0.28);
+    depGroup.rotation.y = -0.14;
+
+    // 6 staggered bank receipts / deposit slips
+    for (let i = 0; i < 6; i++) {
+      const receipt = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.008, 0.34), paperMat);
+      receipt.position.set(0, 0.008 + i * 0.01, 0);
+      receipt.rotation.y = ((i % 3) - 1) * 0.055;
+      receipt.castShadow = true;
+      depGroup.add(receipt);
+    }
+
+    const depCanvas = document.createElement('canvas');
+    depCanvas.width = 220;
+    depCanvas.height = 280;
+    const dctx = depCanvas.getContext('2d');
+    if (dctx) {
+      dctx.fillStyle = '#faf5e8';
+      dctx.fillRect(0, 0, 220, 280);
+      dctx.fillStyle = '#4c1d95';
+      dctx.fillRect(0, 0, 220, 42);
+      dctx.fillStyle = '#ffffff';
+      dctx.font = 'bold 18px monospace';
+      dctx.fillText('RECIBOS BANCO (6)', 14, 27);
+      dctx.fillStyle = '#1f2937';
+      dctx.font = 'bold 15px monospace';
+      dctx.fillText('2026-03-01  $52,000', 12, 74);
+      dctx.fillText('2026-03-16 $250,000', 12, 102);
+      dctx.fillText('2026-03-16  $80,000', 12, 130);
+      dctx.fillStyle = '#6b21a8';
+      dctx.fillText('FK: empleado_id', 12, 166);
+      dctx.fillText('concepto: Asesoria', 12, 192);
+      // Red "PAGADO" bank stamp
+      dctx.save();
+      dctx.translate(110, 236);
+      dctx.rotate(-0.14);
+      dctx.strokeStyle = '#dc2626';
+      dctx.lineWidth = 4;
+      dctx.strokeRect(-64, -20, 128, 38);
+      dctx.fillStyle = '#dc2626';
+      dctx.font = 'bold 22px monospace';
+      dctx.textAlign = 'center';
+      dctx.fillText('DEPOSITADO', 0, 7);
+      dctx.restore();
+    }
+    const topReceipt = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.25, 0.33),
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(depCanvas) }),
+    );
+    topReceipt.rotation.x = -Math.PI / 2;
+    topReceipt.position.set(0, 0.069, 0);
+    depGroup.add(topReceipt);
+
+    // Metallic receipt spike / spindle beside receipts
+    const spikeBase = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.042, 0.016, 12), brassMat);
+    spikeBase.position.set(0.17, 0.008, 0.08);
+    depGroup.add(spikeBase);
+    const spikePin = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.007, 0.14, 6), brassMat);
+    spikePin.position.set(0.17, 0.078, 0.08);
+    depGroup.add(spikePin);
+
+    addSchemaCard(
+      depGroup,
+      '🧾 depositos (6)',
+      'Lista de recibos bancarios',
+      ['🔑 PK id (INT)', '🔗 FK empleado_id', 'fecha, monto, concepto'],
+      '#b388ff',
+      0.24,
+    );
+    group.add(depGroup);
+    pinAnchors.set('depositos', new THREE.Vector3(0.54, surfaceY + 0.075, 0.24));
+
+    // =========================================================================
+    // PHYSICAL INVESTIGATION STRINGS + BRASS PUSHPINS + 1:N FK RELATION TAGS
+    // =========================================================================
     const fkLinks: {
       from: string;
       to: string;
@@ -1708,17 +1965,17 @@ export class NoirOfficeScene {
       arcHeight: number;
       lateral: number;
     }[] = [
-      { from: 'empleados', to: 'accesos', label: '1:N empleado_id', color: 0x56d8ff, cssColor: '#56d8ff', arcHeight: 0.26, lateral: 0.0 },
-      { from: 'salas', to: 'accesos', label: '1:N sala_id', color: 0xf6c453, cssColor: '#f6c453', arcHeight: 0.28, lateral: 0.0 },
-      { from: 'empleados', to: 'llamadas', label: '1:N origen_id', color: 0xff6b81, cssColor: '#ff6b81', arcHeight: 0.23, lateral: -0.055 },
-      { from: 'empleados', to: 'llamadas', label: '1:N destino_id', color: 0xff9aa8, cssColor: '#ff9aa8', arcHeight: 0.31, lateral: 0.055 },
-      { from: 'empleados', to: 'depositos', label: '1:N empleado_id', color: 0xb388ff, cssColor: '#b388ff', arcHeight: 0.37, lateral: 0.02 },
+      { from: 'empleados', to: 'accesos', label: '1:N empleado_id', color: 0x56d8ff, cssColor: '#56d8ff', arcHeight: 0.28, lateral: 0.0 },
+      { from: 'salas', to: 'accesos', label: '1:N sala_id', color: 0xf6c453, cssColor: '#f6c453', arcHeight: 0.3, lateral: 0.0 },
+      { from: 'empleados', to: 'llamadas', label: '1:N origen_id', color: 0xff6b81, cssColor: '#ff6b81', arcHeight: 0.24, lateral: -0.055 },
+      { from: 'empleados', to: 'llamadas', label: '1:N destino_id', color: 0xff9aa8, cssColor: '#ff9aa8', arcHeight: 0.32, lateral: 0.055 },
+      { from: 'empleados', to: 'depositos', label: '1:N empleado_id', color: 0xb388ff, cssColor: '#b388ff', arcHeight: 0.4, lateral: 0.02 },
     ];
 
     this.schemaPulses = [];
     fkLinks.forEach((link, idx) => {
-      const a = tableCenters.get(link.from);
-      const b = tableCenters.get(link.to);
+      const a = pinAnchors.get(link.from);
+      const b = pinAnchors.get(link.to);
       if (!a || !b) return;
 
       const start = a.clone();
@@ -1728,57 +1985,68 @@ export class NoirOfficeScene {
       const mid = start.clone().lerp(end, 0.5);
       mid.y = Math.max(start.y, end.y) + link.arcHeight;
 
-      // Brass pipe terminal flanges at both ends
+      // Colored detective pushpins anchored into both documents
       for (const pt of [start, end]) {
-        const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.018, 8), brassMat);
-        flange.position.copy(pt);
-        group.add(flange);
+        const pinHead = new THREE.Mesh(
+          new THREE.SphereGeometry(0.018, 8, 8),
+          new THREE.MeshStandardMaterial({
+            color: link.color,
+            emissive: link.color,
+            emissiveIntensity: 0.75,
+            roughness: 0.3,
+          }),
+        );
+        pinHead.position.set(pt.x, pt.y + 0.014, pt.z);
+        group.add(pinHead);
+
+        const pinNeedle = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.022, 6), brassMat);
+        pinNeedle.position.set(pt.x, pt.y + 0.002, pt.z);
+        group.add(pinNeedle);
       }
 
       const curve = new THREE.CatmullRomCurve3([start, mid, end]);
-      const tube = new THREE.Mesh(
-        new THREE.TubeGeometry(curve, 26, 0.009, 6, false),
+      const stringTube = new THREE.Mesh(
+        new THREE.TubeGeometry(curve, 26, 0.0075, 6, false),
         new THREE.MeshStandardMaterial({
           color: link.color,
           emissive: link.color,
-          emissiveIntensity: 0.78,
-          roughness: 0.25,
+          emissiveIntensity: 0.75,
+          roughness: 0.35,
         }),
       );
-      group.add(tube);
+      group.add(stringTube);
 
-      // Floating miniature double-sided FK relation badge at arc apex
+      // Hanging 1:N FK relation tag at arc apex
       const badgeCanvas = document.createElement('canvas');
       badgeCanvas.width = 224;
       badgeCanvas.height = 44;
-      const bctx = badgeCanvas.getContext('2d');
-      if (bctx) {
-        bctx.fillStyle = '#09101a';
-        bctx.fillRect(0, 0, 224, 44);
-        bctx.strokeStyle = link.cssColor;
-        bctx.lineWidth = 4;
-        bctx.strokeRect(2, 2, 220, 40);
-        bctx.fillStyle = link.cssColor;
-        bctx.font = 'bold 20px monospace';
-        bctx.textAlign = 'center';
-        bctx.textBaseline = 'middle';
-        bctx.fillText(link.label, 112, 23);
+      const bctx2 = badgeCanvas.getContext('2d');
+      if (bctx2) {
+        bctx2.fillStyle = '#09101a';
+        bctx2.fillRect(0, 0, 224, 44);
+        bctx2.strokeStyle = link.cssColor;
+        bctx2.lineWidth = 4;
+        bctx2.strokeRect(2, 2, 220, 40);
+        bctx2.fillStyle = link.cssColor;
+        bctx2.font = 'bold 20px monospace';
+        bctx2.textAlign = 'center';
+        bctx2.textBaseline = 'middle';
+        bctx2.fillText(link.label, 112, 23);
       }
-      const badgeTex = new THREE.CanvasTexture(badgeCanvas);
       const apex = curve.getPoint(0.5);
       const badge = new THREE.Mesh(
         new THREE.PlaneGeometry(0.24, 0.048),
-        new THREE.MeshBasicMaterial({ map: badgeTex, side: THREE.DoubleSide }),
+        new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(badgeCanvas), side: THREE.DoubleSide }),
       );
-      badge.position.set(apex.x, apex.y + 0.035, apex.z);
+      badge.position.set(apex.x, apex.y + 0.036, apex.z);
       group.add(badge);
 
       const bead = new THREE.Mesh(
-        new THREE.SphereGeometry(0.021, 8, 8),
+        new THREE.SphereGeometry(0.019, 8, 8),
         new THREE.MeshStandardMaterial({
           color: 0xffffff,
           emissive: link.color,
-          emissiveIntensity: 1.55,
+          emissiveIntensity: 1.5,
         }),
       );
       bead.position.copy(curve.getPoint(0.25));
@@ -1791,7 +2059,7 @@ export class NoirOfficeScene {
       });
     });
 
-    this.tagInteractable(root, 'schema', '🗄️ Maqueta BD · Clic para inspeccionar y rotar 360°');
+    this.tagInteractable(root, 'schema', '🗄️ Mesa de Documentos BD · Clic para inspeccionar y rotar 360°');
     this.scene.add(root);
   }
 
