@@ -231,11 +231,21 @@ export class AppShell {
     this.loadLevel(this.progress.currentLevelId);
   }
 
-  private updateFloatingNav(inOverview: boolean): void {
+  private updateFloatingNav(mode: 'overview' | 'diorama' | 'focused'): void {
     const backBtn = this.root.querySelector('#btn-back-office') as HTMLElement | null;
     const hintPill = this.root.querySelector('#office-drag-hint') as HTMLElement | null;
-    if (backBtn) backBtn.style.display = inOverview ? 'none' : 'inline-flex';
-    if (hintPill) hintPill.style.display = inOverview ? 'inline-flex' : 'none';
+    if (backBtn) backBtn.style.display = mode === 'overview' ? 'none' : 'inline-flex';
+    if (hintPill) {
+      if (mode === 'overview') {
+        hintPill.textContent = '🖱️ Clic en cualquier objeto 3D · Arrastra para mirar la oficina';
+        hintPill.style.display = 'inline-flex';
+      } else if (mode === 'diorama') {
+        hintPill.textContent = '🔄 Arrastra horizontalmente para rotar 360° · Rueda para zoom';
+        hintPill.style.display = 'inline-flex';
+      } else {
+        hintPill.style.display = 'none';
+      }
+    }
   }
 
   public setSchemaDioramaView(open: boolean): void {
@@ -245,7 +255,7 @@ export class AppShell {
     shellEl.classList.remove('notebook-reading');
     this.storyMountEl.classList.add('collapsed');
     shellEl.classList.toggle('office-view', open);
-    this.updateFloatingNav(!open);
+    this.updateFloatingNav(open ? 'diorama' : 'overview');
     this.callbacks.onFocusCamera?.(open ? 'schema' : 'overview');
   }
 
@@ -256,7 +266,7 @@ export class AppShell {
     shellEl.classList.remove('notebook-reading');
     this.storyMountEl.classList.add('collapsed');
     shellEl.classList.toggle('office-view', open);
-    this.updateFloatingNav(!open);
+    this.updateFloatingNav(open ? 'diorama' : 'overview');
     this.callbacks.onFocusCamera?.(open ? 'museum' : 'overview');
   }
 
@@ -273,7 +283,7 @@ export class AppShell {
     shellEl.classList.remove('notebook-reading');
     this.storyMountEl.classList.add('collapsed');
     shellEl.classList.toggle('office-view', open);
-    this.updateFloatingNav(!open);
+    this.updateFloatingNav(open ? 'focused' : 'overview');
     this.callbacks.onFocusCamera?.(open ? 'window' : 'overview');
   }
 
@@ -292,10 +302,10 @@ export class AppShell {
 
     if (shouldOpen) {
       shellEl.classList.remove('office-view');
-      this.updateFloatingNav(false);
+      this.updateFloatingNav('focused');
       this.callbacks.onFocusCamera?.('notebook');
     } else {
-      this.updateFloatingNav(false);
+      this.updateFloatingNav('focused');
       this.callbacks.onFocusCamera?.('computer');
       this.editor?.focus();
     }
@@ -379,7 +389,7 @@ export class AppShell {
       this.storyMountEl.classList.add('collapsed');
     }
     shellEl.classList.toggle('office-view', officeMode);
-    this.updateFloatingNav(officeMode);
+    this.updateFloatingNav(officeMode ? 'overview' : 'focused');
     this.callbacks.onFocusCamera?.(officeMode ? 'overview' : 'computer');
   }
 

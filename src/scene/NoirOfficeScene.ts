@@ -153,6 +153,14 @@ export class NoirOfficeScene {
   private dragStartX = 0;
   private dragStartY = 0;
   private dragStartPanX = 0;
+  private dragStartRotY = 0;
+
+  // Interactive 360° turntable rotation & zoom for both 3D dioramas
+  private museumTurntable: THREE.Group | null = null;
+  private schemaTurntable: THREE.Group | null = null;
+  private museumTargetRotY = 0;
+  private schemaTargetRotY = 0;
+  private dioramaZoomOffset = 0;
 
   // Hover glow highlight state for interactable 3D objects
   private hoveredRoot: THREE.Object3D | null = null;
@@ -230,6 +238,7 @@ export class NoirOfficeScene {
     this.renderer.domElement.addEventListener('pointerdown', this.handlePointerDown);
     window.addEventListener('pointerup', this.handlePointerUp);
     this.renderer.domElement.addEventListener('pointermove', this.handlePointerMove);
+    this.renderer.domElement.addEventListener('wheel', this.handleWheel, { passive: true });
 
     this.active = true;
     this.animate();
@@ -967,36 +976,91 @@ export class NoirOfficeScene {
    * 5 Cuarto de cámaras (rooftop dish/antenna + glowing CCTV screens)
    */
   private buildMuseumDiorama(): void {
-    const group = new THREE.Group();
-    group.position.set(1.22, 1.02, 0.14);
+    const root = new THREE.Group();
+    root.position.set(1.22, 1.02, 0.14);
 
-    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4aa55, metalness: 0.65, roughness: 0.3 });
-    const stoneTrimMat = new THREE.MeshStandardMaterial({ color: 0x4b5c75, roughness: 0.65 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4aa55, metalness: 0.7, roughness: 0.28 });
+    const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x38465a, metalness: 0.65, roughness: 0.35 });
+    const stoneTrimMat = new THREE.MeshStandardMaterial({ color: 0x52647f, roughness: 0.62 });
+    const marbleMat = new THREE.MeshStandardMaterial({ color: 0x8fa0b5, roughness: 0.45 });
     const glassMat = new THREE.MeshStandardMaterial({
       color: 0x7dd3fc,
       transparent: true,
       opacity: 0.28,
       roughness: 0.1,
     });
+    const warmWindowMat = new THREE.MeshStandardMaterial({
+      color: 0xf6c453,
+      emissive: 0xb07c20,
+      emissiveIntensity: 0.68,
+    });
+    const foliageMat = new THREE.MeshStandardMaterial({ color: 0x1e6b4a, roughness: 0.8 });
 
-    // Tiered diorama base plinth + brass plaque
-    const plinthLower = new THREE.Mesh(
-      new THREE.BoxGeometry(1.52, 0.06, 1.18),
-      new THREE.MeshStandardMaterial({ color: 0x181f2c, roughness: 0.65 }),
+    // Stationary circular turntable ring base resting on desk
+    const ringBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.84, 0.88, 0.032, 32),
+      new THREE.MeshStandardMaterial({ color: 0x141923, roughness: 0.65, metalness: 0.25 }),
     );
-    plinthLower.position.set(0, 0.03, 0);
+    ringBase.position.set(0, 0.016, 0);
+    root.add(ringBase);
+
+    const brassRing = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.014, 8, 36), brassMat);
+    brassRing.rotation.x = Math.PI / 2;
+    brassRing.position.set(0, 0.032, 0);
+    root.add(brassRing);
+
+    // Rotating turntable assembly (spins 360° when dragged in museum focus)
+    const group = new THREE.Group();
+    this.museumTurntable = group;
+    root.add(group);
+
+    // Tiered diorama base plinth + engraved brass plaque
+    const plinthLower = new THREE.Mesh(
+      new THREE.BoxGeometry(1.54, 0.06, 1.2),
+      new THREE.MeshStandardMaterial({ color: 0x181f2c, roughness: 0.62 }),
+    );
+    plinthLower.position.set(0, 0.062, 0);
     group.add(plinthLower);
 
     const plinthUpper = new THREE.Mesh(
-      new THREE.BoxGeometry(1.42, 0.04, 1.08),
-      new THREE.MeshStandardMaterial({ color: 0x243044, roughness: 0.55 }),
+      new THREE.BoxGeometry(1.44, 0.04, 1.1),
+      new THREE.MeshStandardMaterial({ color: 0x243044, roughness: 0.52 }),
     );
-    plinthUpper.position.set(0, 0.08, 0);
+    plinthUpper.position.set(0, 0.112, 0);
     group.add(plinthUpper);
 
-    const plaque = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.035, 0.02), brassMat);
-    plaque.position.set(0, 0.04, 0.59);
-    group.add(plaque);
+    // Brass corner brackets on plinth
+    for (const sx of [-0.75, 0.75]) {
+      for (const sz of [-0.58, 0.58]) {
+        const stud = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.05, 8), brassMat);
+        stud.position.set(sx, 0.09, sz);
+        group.add(stud);
+      }
+    }
+
+    // Engraved museum brass plaque on front edge
+    const plaqueCanvas = document.createElement('canvas');
+    plaqueCanvas.width = 512;
+    plaqueCanvas.height = 64;
+    const pctx = plaqueCanvas.getContext('2d');
+    if (pctx) {
+      pctx.fillStyle = '#2a1f10';
+      pctx.fillRect(0, 0, 512, 64);
+      pctx.strokeStyle = '#d4aa55';
+      pctx.lineWidth = 4;
+      pctx.strokeRect(4, 4, 504, 56);
+      pctx.fillStyle = '#f6d27a';
+      pctx.font = 'bold 24px Georgia, serif';
+      pctx.textAlign = 'center';
+      pctx.textBaseline = 'middle';
+      pctx.fillText('MUSEO PUERTO BRUMA · 5 SALAS (360°)', 256, 33);
+    }
+    const plaqueMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.76, 0.062),
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(plaqueCanvas) }),
+    );
+    plaqueMesh.position.set(0, 0.062, 0.602);
+    group.add(plaqueMesh);
 
     const registerRoomMesh = (roomId: number, mesh: THREE.Mesh) => {
       const list = this.roomMeshes.get(roomId) ?? [];
@@ -1012,174 +1076,319 @@ export class NoirOfficeScene {
         roughness: 0.48,
       });
 
-    // --- SALA 1: VESTÍBULO (front-left, classical portico + stairs + columns) ---
+    // Helper for miniature wing number badges around the plinth
+    const addRoomBadge = (label: string, x: number, z: number, rotY = 0) => {
+      const c = document.createElement('canvas');
+      c.width = 160;
+      c.height = 48;
+      const ctx = c.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = '#0c131e';
+        ctx.fillRect(0, 0, 160, 48);
+        ctx.strokeStyle = '#d4aa55';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(3, 3, 154, 42);
+        ctx.fillStyle = '#f6d27a';
+        ctx.font = 'bold 22px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, 80, 25);
+      }
+      const badge = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.22, 0.065),
+        new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), side: THREE.DoubleSide }),
+      );
+      badge.position.set(x, 0.165, z);
+      badge.rotation.y = rotY;
+      group.add(badge);
+    };
+
+    const yOff = 0.032; // slight lift for turntable ring
+
+    // --- SALA 1: VESTÍBULO (front-left, classical portico, grand stairs, columns, lanterns, red carpet) ---
     const mat1 = makeRoomMat();
     const vestBody = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.28, 0.4), mat1);
-    vestBody.position.set(-0.4, 0.24, 0.24);
+    vestBody.position.set(-0.4, 0.24 + yOff, 0.24);
     vestBody.castShadow = true;
     group.add(vestBody);
     registerRoomMesh(1, vestBody);
 
-    // Classical triangular pediment roof
-    const pediment = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.12, 4), stoneTrimMat);
-    pediment.position.set(-0.4, 0.44, 0.24);
+    // Entablature + classical triangular pediment roof
+    const entablature = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.032, 0.46), marbleMat);
+    entablature.position.set(-0.4, 0.39 + yOff, 0.24);
+    group.add(entablature);
+
+    const pediment = new THREE.Mesh(new THREE.ConeGeometry(0.37, 0.13, 4), stoneTrimMat);
+    pediment.position.set(-0.4, 0.465 + yOff, 0.24);
     pediment.rotation.y = Math.PI / 4;
     group.add(pediment);
 
-    // 4 entrance columns + grand steps
+    // 4 classical columns with brass capitals & bases
     for (let i = 0; i < 4; i++) {
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.26, 6), stoneTrimMat);
-      col.position.set(-0.56 + i * 0.106, 0.23, 0.46);
+      const cx = -0.56 + i * 0.106;
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.021, 0.25, 8), marbleMat);
+      col.position.set(cx, 0.235 + yOff, 0.46);
       group.add(col);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.016, 0.048), brassMat);
+      cap.position.set(cx, 0.365 + yOff, 0.46);
+      group.add(cap);
     }
-    const step1 = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.03, 0.09), stoneTrimMat);
-    step1.position.set(-0.4, 0.115, 0.49);
-    group.add(step1);
-    const doorRecess = new THREE.Mesh(
-      new THREE.BoxGeometry(0.14, 0.17, 0.02),
-      new THREE.MeshStandardMaterial({ color: 0xffb85c, emissive: 0x8a5a20, emissiveIntensity: 0.6 }),
-    );
-    doorRecess.position.set(-0.4, 0.19, 0.445);
-    group.add(doorRecess);
 
-    // --- SALA 2: SALA MAYA (front-right, stepped temple cornice + windows) ---
+    // 3-tier marble entrance stairs + crimson velvet runner
+    for (let s = 0; s < 3; s++) {
+      const step = new THREE.Mesh(new THREE.BoxGeometry(0.46 - s * 0.03, 0.018, 0.045), marbleMat);
+      step.position.set(-0.4, 0.105 + s * 0.015 + yOff, 0.53 - s * 0.026);
+      group.add(step);
+    }
+    const carpet = new THREE.Mesh(
+      new THREE.BoxGeometry(0.11, 0.008, 0.11),
+      new THREE.MeshStandardMaterial({ color: 0x9b2226, roughness: 0.9 }),
+    );
+    carpet.position.set(-0.4, 0.125 + yOff, 0.495);
+    group.add(carpet);
+
+    // Glowing arched entrance door + twin warm brass lanterns
+    const doorRecess = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.17, 0.02), warmWindowMat);
+    doorRecess.position.set(-0.4, 0.19 + yOff, 0.445);
+    group.add(doorRecess);
+    for (const lx of [-0.49, -0.31]) {
+      const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8), warmWindowMat);
+      lantern.position.set(lx, 0.26 + yOff, 0.455);
+      group.add(lantern);
+    }
+    addRoomBadge('1 VESTÍBULO', -0.4, 0.54, 0);
+
+    // --- SALA 2: SALA MAYA (front-right, 3-tier stepped temple cornice, gallery windows, planters) ---
     const mat2 = makeRoomMat();
     const mayaBody = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.28, 0.42), mat2);
-    mayaBody.position.set(0.18, 0.24, 0.24);
+    mayaBody.position.set(0.18, 0.24 + yOff, 0.24);
     mayaBody.castShadow = true;
     group.add(mayaBody);
     registerRoomMesh(2, mayaBody);
 
-    // Stepped Mayan roof frieze (2 tiers)
-    const frieze1 = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.045, 0.46), stoneTrimMat);
-    frieze1.position.set(0.18, 0.4, 0.24);
+    // Stepped Mayan roof frieze (3 tiers + brass trim + skylight)
+    const frieze1 = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.04, 0.48), stoneTrimMat);
+    frieze1.position.set(0.18, 0.4 + yOff, 0.24);
     group.add(frieze1);
-    const frieze2 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.055, 0.3), stoneTrimMat);
-    frieze2.position.set(0.18, 0.45, 0.24);
+    const frieze2 = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.048, 0.34), stoneTrimMat);
+    frieze2.position.set(0.18, 0.444 + yOff, 0.24);
     group.add(frieze2);
-    const skylight2 = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.02, 0.2), glassMat);
-    skylight2.position.set(0.18, 0.485, 0.24);
+    const frieze3 = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.024, 0.24), brassMat);
+    frieze3.position.set(0.18, 0.48 + yOff, 0.24);
+    group.add(frieze3);
+    const skylight2 = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.018, 0.2), glassMat);
+    skylight2.position.set(0.18, 0.498 + yOff, 0.24);
     group.add(skylight2);
 
-    // Front gallery windows with warm museum glow
+    // Front & side gallery windows with warm museum glow + stone mullions
     for (let i = 0; i < 3; i++) {
-      const win = new THREE.Mesh(
-        new THREE.BoxGeometry(0.1, 0.12, 0.02),
-        new THREE.MeshStandardMaterial({ color: 0xf6c453, emissive: 0x9c7322, emissiveIntensity: 0.55 }),
-      );
-      win.position.set(0.0 + i * 0.18, 0.25, 0.455);
+      const win = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.13, 0.02), warmWindowMat);
+      win.position.set(0.0 + i * 0.18, 0.25 + yOff, 0.455);
       group.add(win);
+      const sill = new THREE.Mesh(new THREE.BoxGeometry(0.125, 0.014, 0.032), marbleMat);
+      sill.position.set(0.0 + i * 0.18, 0.18 + yOff, 0.46);
+      group.add(sill);
+    }
+    for (let i = 0; i < 2; i++) {
+      const sideWin = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.12, 0.12), warmWindowMat);
+      sideWin.position.set(0.465, 0.25 + yOff, 0.14 + i * 0.2);
+      group.add(sideWin);
     }
 
-    // --- SALA 3: TALLER (upper mezzanine back-left with sloped skylight) ---
+    // Courtyard planters with miniature low-poly shrubs
+    for (const px of [-0.04, 0.42]) {
+      const planter = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.045, 0.065), stoneTrimMat);
+      planter.position.set(px, 0.12 + yOff, 0.5);
+      group.add(planter);
+      const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.038, 0), foliageMat);
+      bush.position.set(px, 0.165 + yOff, 0.5);
+      group.add(bush);
+    }
+    addRoomBadge('2 SALA MAYA', 0.22, 0.54, 0);
+
+    // --- SALA 3: TALLER (upper mezzanine back-left with sloped glass skylight + mullions + iron rail) ---
     const mat3 = makeRoomMat();
     const tallerBase = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.22, 0.38), stoneTrimMat);
-    tallerBase.position.set(-0.4, 0.21, -0.2);
+    tallerBase.position.set(-0.4, 0.21 + yOff, -0.2);
     group.add(tallerBase);
 
     const tallerBody = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.24, 0.38), mat3);
-    tallerBody.position.set(-0.4, 0.44, -0.2);
+    tallerBody.position.set(-0.4, 0.44 + yOff, -0.2);
     tallerBody.castShadow = true;
     group.add(tallerBody);
     registerRoomMesh(3, tallerBody);
 
-    // Sloped studio skylight
-    const studioRoof = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.03, 0.4), glassMat);
-    studioRoof.position.set(-0.4, 0.58, -0.2);
+    // Sloped studio skylight + 3 dark steel roof mullions
+    const studioRoof = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.028, 0.4), glassMat);
+    studioRoof.position.set(-0.4, 0.58 + yOff, -0.2);
     studioRoof.rotation.x = 0.14;
     group.add(studioRoof);
+    for (const mx of [-0.56, -0.4, -0.24]) {
+      const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.034, 0.41), darkMetalMat);
+      mullion.position.set(mx, 0.584 + yOff, -0.2);
+      mullion.rotation.x = 0.14;
+      group.add(mullion);
+    }
+    // Warm restoration studio window on back/side
+    const tallerWin = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.11, 0.22), warmWindowMat);
+    tallerWin.position.set(-0.645, 0.44 + yOff, -0.2);
+    group.add(tallerWin);
+    addRoomBadge('3 TALLER', -0.4, -0.48, Math.PI);
 
-    // --- SALA 4: BÓVEDA (back-center, circular vault door + laser beams + vitrine + Jaguar de Jade) ---
+    // --- SALA 4: BÓVEDA (back-center, armored ribs, spoked vault wheel, corner stanchions, detailed Jaguar de Jade) ---
     const mat4 = makeRoomMat();
     const vaultBody = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.26, 0.38), mat4);
-    vaultBody.position.set(0.12, 0.23, -0.22);
+    vaultBody.position.set(0.12, 0.23 + yOff, -0.22);
     vaultBody.castShadow = true;
     group.add(vaultBody);
     registerRoomMesh(4, vaultBody);
 
-    // Circular armored vault door + brass wheel
+    // Armored vertical steel ribs on vault walls
+    for (const rx of [-0.07, 0.31]) {
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.265, 0.4), darkMetalMat);
+      rib.position.set(rx, 0.23 + yOff, -0.22);
+      group.add(rib);
+    }
+
+    // Circular armored vault door + brass spoked wheel
     const vaultDoor = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.095, 0.095, 0.03, 12),
-      new THREE.MeshStandardMaterial({ color: 0x54647a, metalness: 0.7, roughness: 0.3 }),
+      new THREE.CylinderGeometry(0.098, 0.098, 0.032, 16),
+      darkMetalMat,
     );
     vaultDoor.rotation.x = Math.PI / 2;
-    vaultDoor.position.set(0.12, 0.22, -0.025);
+    vaultDoor.position.set(0.12, 0.22 + yOff, -0.025);
     group.add(vaultDoor);
 
-    const vaultWheel = new THREE.Mesh(new THREE.TorusGeometry(0.048, 0.01, 6, 12), brassMat);
-    vaultWheel.position.set(0.12, 0.22, -0.005);
+    const vaultWheel = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.01, 8, 16), brassMat);
+    vaultWheel.position.set(0.12, 0.22 + yOff, -0.004);
     group.add(vaultWheel);
+    for (let s = 0; s < 2; s++) {
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.012, 0.012), brassMat);
+      spoke.position.set(0.12, 0.22 + yOff, -0.004);
+      spoke.rotation.z = (s * Math.PI) / 2;
+      group.add(spoke);
+    }
 
-    // Glass vitrine case on top of Vault + subtle red security laser lines
-    const vitrine = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.26, 0.24), glassMat);
-    vitrine.position.set(0.12, 0.49, -0.22);
+    // Glass vitrine case on top of Vault + 4 brass corner pillars + crimson laser grid
+    const vitrine = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.27, 0.25), glassMat);
+    vitrine.position.set(0.12, 0.495 + yOff, -0.22);
     group.add(vitrine);
+    for (const vx of [0.0, 0.24]) {
+      for (const vz of [-0.34, -0.1]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.27, 6), brassMat);
+        post.position.set(vx, 0.495 + yOff, vz);
+        group.add(post);
+      }
+    }
+    const vitrinePedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.085, 0.05, 8), brassMat);
+    vitrinePedestal.position.set(0.12, 0.39 + yOff, -0.22);
+    group.add(vitrinePedestal);
 
-    const laserMat = new THREE.LineBasicMaterial({ color: 0xff4d6d, transparent: true, opacity: 0.6 });
+    const laserMat = new THREE.LineBasicMaterial({ color: 0xff4d6d, transparent: true, opacity: 0.65 });
     const laserPts = [
-      new THREE.Vector3(-0.08, 0.38, -0.36),
-      new THREE.Vector3(0.32, 0.56, -0.08),
-      new THREE.Vector3(0.32, 0.38, -0.36),
-      new THREE.Vector3(-0.08, 0.56, -0.08),
+      new THREE.Vector3(-0.08, 0.38 + yOff, -0.36),
+      new THREE.Vector3(0.32, 0.56 + yOff, -0.08),
+      new THREE.Vector3(0.32, 0.38 + yOff, -0.36),
+      new THREE.Vector3(-0.08, 0.56 + yOff, -0.08),
     ];
     const lasers = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(laserPts), laserMat);
+    lasers.raycast = () => {};
     group.add(lasers);
 
-    // Detailed low-poly Jaguar de Jade figurine floating inside vitrine
+    // Upgraded detailed low-poly Jaguar de Jade figurine (body, head, snout, ears, golden eyes, tail)
     const jaguarGroup = new THREE.Group();
     const jadeMat = new THREE.MeshStandardMaterial({
       color: 0x4ee1a0,
       emissive: 0x16a36e,
       emissiveIntensity: 0.95,
-      roughness: 0.18,
-      metalness: 0.25,
+      roughness: 0.16,
+      metalness: 0.28,
+    });
+    const eyeMat = new THREE.MeshStandardMaterial({
+      color: 0xffdf70,
+      emissive: 0xf6c453,
+      emissiveIntensity: 1.6,
     });
     const jagBody = new THREE.Mesh(new THREE.OctahedronGeometry(0.068, 0), jadeMat);
-    jagBody.scale.set(1.25, 0.85, 0.85);
+    jagBody.scale.set(1.3, 0.85, 0.82);
     jaguarGroup.add(jagBody);
 
     const jagHead = new THREE.Mesh(new THREE.DodecahedronGeometry(0.044, 0), jadeMat);
-    jagHead.position.set(0.065, 0.045, 0);
+    jagHead.position.set(0.066, 0.045, 0);
     jaguarGroup.add(jagHead);
 
-    const earL = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.028, 4), jadeMat);
-    earL.position.set(0.062, 0.09, 0.022);
-    jaguarGroup.add(earL);
-    const earR = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.028, 4), jadeMat);
-    earR.position.set(0.062, 0.09, -0.022);
-    jaguarGroup.add(earR);
+    const snout = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.022, 0.026), jadeMat);
+    snout.position.set(0.104, 0.036, 0);
+    jaguarGroup.add(snout);
 
-    jaguarGroup.position.set(0.12, 0.5, -0.22);
+    for (const ez of [0.018, -0.018]) {
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.028, 4), jadeMat);
+      ear.position.set(0.062, 0.09, ez);
+      jaguarGroup.add(ear);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.007, 6, 6), eyeMat);
+      eye.position.set(0.096, 0.052, ez * 0.9);
+      jaguarGroup.add(eye);
+    }
+
+    const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.012, 0.08, 5), jadeMat);
+    tail.position.set(-0.088, 0.022, 0);
+    tail.rotation.z = 0.65;
+    jaguarGroup.add(tail);
+
+    jaguarGroup.position.set(0.12, 0.51 + yOff, -0.22);
     group.add(jaguarGroup);
     this.jadeSculpture = jaguarGroup;
+    addRoomBadge('4 BÓVEDA', 0.12, -0.48, Math.PI);
 
-    // --- SALA 5: CUARTO DE CÁMARAS (back-right, security wing + rooftop dish + CCTV glow) ---
+    // --- SALA 5: CUARTO DE CÁMARAS (back-right, parapet, dual dishes, glowing CCTV monitors) ---
     const mat5 = makeRoomMat();
-    const camBody = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.22, 0.36), mat5);
-    camBody.position.set(0.54, 0.21, -0.22);
+    const camBody = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.22, 0.36), mat5);
+    camBody.position.set(0.54, 0.21 + yOff, -0.22);
     camBody.castShadow = true;
     group.add(camBody);
     registerRoomMesh(5, camBody);
 
-    // Rooftop antenna & security dish
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.2, 6), stoneTrimMat);
-    mast.position.set(0.56, 0.42, -0.24);
+    // Rooftop parapet trim + glowing blue CCTV monitor strip on facade
+    const parapet = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.024, 0.38), darkMetalMat);
+    parapet.position.set(0.54, 0.33 + yOff, -0.22);
+    group.add(parapet);
+
+    const cctvScreenStrip = new THREE.Mesh(
+      new THREE.BoxGeometry(0.02, 0.075, 0.22),
+      new THREE.MeshStandardMaterial({
+        color: 0x56d8ff,
+        emissive: 0x2299cc,
+        emissiveIntensity: 0.95,
+      }),
+    );
+    cctvScreenStrip.position.set(0.705, 0.22 + yOff, -0.22);
+    group.add(cctvScreenStrip);
+
+    // Rooftop antenna mast + dual security dishes + glowing red beacon
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.012, 0.22, 6), darkMetalMat);
+    mast.position.set(0.56, 0.44 + yOff, -0.24);
     group.add(mast);
 
-    const dish = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.04, 8), stoneTrimMat);
-    dish.position.set(0.56, 0.5, -0.22);
+    const dish = new THREE.Mesh(new THREE.ConeGeometry(0.062, 0.042, 10), marbleMat);
+    dish.position.set(0.56, 0.51 + yOff, -0.22);
     dish.rotation.x = 0.7;
     group.add(dish);
 
-    const cctvLed = new THREE.Mesh(
-      new THREE.SphereGeometry(0.018, 6, 6),
-      new THREE.MeshStandardMaterial({ color: 0xff4d6d, emissive: 0xff4d6d, emissiveIntensity: 1.4 }),
-    );
-    cctvLed.position.set(0.56, 0.54, -0.24);
-    group.add(cctvLed);
+    const dish2 = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.028, 8), brassMat);
+    dish2.position.set(0.46, 0.38 + yOff, -0.14);
+    dish2.rotation.z = -0.6;
+    group.add(dish2);
 
-    this.tagInteractable(group, 'museum', 'Maqueta del Museo · Salas del caso');
-    this.scene.add(group);
+    const cctvLed = new THREE.Mesh(
+      new THREE.SphereGeometry(0.019, 8, 8),
+      new THREE.MeshStandardMaterial({ color: 0xff4d6d, emissive: 0xff4d6d, emissiveIntensity: 1.5 }),
+    );
+    cctvLed.position.set(0.56, 0.56 + yOff, -0.24);
+    group.add(cctvLed);
+    addRoomBadge('5 CÁMARAS', 0.56, -0.48, Math.PI);
+
+    this.tagInteractable(root, 'museum', '🏛️ Maqueta del Museo · Clic para inspeccionar y rotar 360°');
+    this.scene.add(root);
     this.highlightRoom(4);
   }
 
@@ -1190,52 +1399,74 @@ export class NoirOfficeScene {
    * with animated data pulses so the player can inspect PK/FK relationships physically.
    */
   private buildSchemaDiorama(): void {
-    const group = new THREE.Group();
-    group.position.set(-2.95, 0, 1.35);
-    group.rotation.y = 0.44;
+    const root = new THREE.Group();
+    root.position.set(-2.95, 0, 1.35);
+    root.rotation.y = 0.44;
 
     const woodMat = new THREE.MeshStandardMaterial({ color: 0x221914, roughness: 0.72 });
-    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4aa55, metalness: 0.72, roughness: 0.28 });
-    const plinthMat = new THREE.MeshStandardMaterial({ color: 0x111926, roughness: 0.52, metalness: 0.2 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4aa55, metalness: 0.75, roughness: 0.26 });
+    const plinthMat = new THREE.MeshStandardMaterial({ color: 0x101825, roughness: 0.5, metalness: 0.22 });
 
-    // Pedestal stand (height 0.94)
+    // Stationary pedestal stand (height 0.92)
     const baseFoot = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.08, 0.86), woodMat);
     baseFoot.position.set(0, 0.04, 0);
     baseFoot.receiveShadow = true;
-    group.add(baseFoot);
+    root.add(baseFoot);
 
-    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.82, 0.42), woodMat);
-    pillar.position.set(0, 0.49, 0);
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.8, 0.42), woodMat);
+    pillar.position.set(0, 0.48, 0);
     pillar.castShadow = true;
-    group.add(pillar);
+    root.add(pillar);
 
-    // Brass collar trim on pedestal
-    const collar = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.04, 0.48), brassMat);
-    collar.position.set(0, 0.88, 0);
-    group.add(collar);
+    // Brass bearing collar + rotating turntable ring on top of pedestal
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.4, 0.055, 24), brassMat);
+    collar.position.set(0, 0.89, 0);
+    root.add(collar);
 
-    // Tabletop plinth (y = 0.94)
-    const tableTop = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.07, 1.28), woodMat);
-    tableTop.position.set(0, 0.935, 0);
+    const gearRing = new THREE.Mesh(new THREE.TorusGeometry(0.44, 0.018, 8, 28), brassMat);
+    gearRing.rotation.x = Math.PI / 2;
+    gearRing.position.set(0, 0.915, 0);
+    root.add(gearRing);
+
+    // Rotating 360° turntable assembly for the entire relational database board
+    const group = new THREE.Group();
+    this.schemaTurntable = group;
+    root.add(group);
+
+    // Tabletop plinth (y = 0.955)
+    const tableTop = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.065, 1.32), woodMat);
+    tableTop.position.set(0, 0.955, 0);
     tableTop.castShadow = true;
     tableTop.receiveShadow = true;
     group.add(tableTop);
 
-    const boardY = 0.99;
-    const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.04, 1.16), plinthMat);
+    const boardY = 1.008;
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.04, 1.2), plinthMat);
     plinth.position.set(0, boardY, 0);
     group.add(plinth);
 
-    // Brass border rails around the plinth
-    const railFB = new THREE.BoxGeometry(1.58, 0.025, 0.02);
-    const railF = new THREE.Mesh(railFB, brassMat);
-    railF.position.set(0, boardY + 0.02, 0.58);
-    group.add(railF);
-    const railB = new THREE.Mesh(railFB, brassMat);
-    railB.position.set(0, boardY + 0.02, -0.58);
-    group.add(railB);
+    // Brass border rails on all 4 sides + 4 brass corner posts
+    const railFB = new THREE.BoxGeometry(1.62, 0.025, 0.022);
+    for (const rz of [-0.6, 0.6]) {
+      const rail = new THREE.Mesh(railFB, brassMat);
+      rail.position.set(0, boardY + 0.02, rz);
+      group.add(rail);
+    }
+    const railLR = new THREE.BoxGeometry(0.022, 0.025, 1.22);
+    for (const rx of [-0.8, 0.8]) {
+      const rail = new THREE.Mesh(railLR, brassMat);
+      rail.position.set(rx, boardY + 0.02, 0);
+      group.add(rail);
+    }
+    for (const cx of [-0.8, 0.8]) {
+      for (const cz of [-0.6, 0.6]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.075, 8), brassMat);
+        post.position.set(cx, boardY + 0.036, cz);
+        group.add(post);
+      }
+    }
 
-    // Front brass title plaque
+    // Front & back brass title plaques so it reads cleanly when spun 180°
     const plaqueCanvas = document.createElement('canvas');
     plaqueCanvas.width = 512;
     plaqueCanvas.height = 64;
@@ -1247,39 +1478,53 @@ export class NoirOfficeScene {
       pctx.lineWidth = 4;
       pctx.strokeRect(4, 4, 504, 56);
       pctx.fillStyle = '#f6d27a';
-      pctx.font = 'bold 24px monospace';
+      pctx.font = 'bold 23px monospace';
       pctx.textAlign = 'center';
       pctx.textBaseline = 'middle';
-      pctx.fillText('MAQUETA RELACIONAL · 5 TABLAS (PK / FK)', 256, 33);
+      pctx.fillText('MAQUETA RELACIONAL · 5 TABLAS (360°)', 256, 33);
     }
     const plaqueTex = new THREE.CanvasTexture(plaqueCanvas);
-    const plaqueMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.84, 0.095),
+    const plaqueFront = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.88, 0.085),
       new THREE.MeshBasicMaterial({ map: plaqueTex }),
     );
-    plaqueMesh.position.set(0, 0.935, 0.642);
-    group.add(plaqueMesh);
+    plaqueFront.position.set(0, 0.955, 0.662);
+    group.add(plaqueFront);
 
-    // Subtle etched blueprint grid on top of plinth
+    const plaqueBack = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.88, 0.085),
+      new THREE.MeshBasicMaterial({ map: plaqueTex }),
+    );
+    plaqueBack.position.set(0, 0.955, -0.662);
+    plaqueBack.rotation.y = Math.PI;
+    group.add(plaqueBack);
+
+    // Subtle etched blueprint grid on top of plinth (non-raycastable)
     const gridPts: THREE.Vector3[] = [];
     for (let x = -0.72; x <= 0.721; x += 0.18) {
-      gridPts.push(new THREE.Vector3(x, boardY + 0.022, -0.52));
-      gridPts.push(new THREE.Vector3(x, boardY + 0.022, 0.52));
+      gridPts.push(new THREE.Vector3(x, boardY + 0.022, -0.54));
+      gridPts.push(new THREE.Vector3(x, boardY + 0.022, 0.54));
     }
-    for (let z = -0.52; z <= 0.521; z += 0.173) {
+    for (let z = -0.54; z <= 0.541; z += 0.18) {
       gridPts.push(new THREE.Vector3(-0.72, boardY + 0.022, z));
       gridPts.push(new THREE.Vector3(0.72, boardY + 0.022, z));
     }
     const gridLines = new THREE.LineSegments(
       new THREE.BufferGeometry().setFromPoints(gridPts),
-      new THREE.LineBasicMaterial({ color: 0x26415e, transparent: true, opacity: 0.45 }),
+      new THREE.LineBasicMaterial({ color: 0x26415e, transparent: true, opacity: 0.48 }),
     );
     gridLines.raycast = () => {};
     group.add(gridLines);
 
-    // Dedicated soft cyan-amber overhead light for crisp readability
-    const schemaLight = new THREE.PointLight(0x7dd3fc, 2.1, 3.6, 1.8);
-    schemaLight.position.set(0, 1.98, 0.2);
+    // Central brass relational compass medallion on the blueprint surface
+    const compassRing = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.007, 6, 20), brassMat);
+    compassRing.rotation.x = Math.PI / 2;
+    compassRing.position.set(0, boardY + 0.024, -0.02);
+    group.add(compassRing);
+
+    // Dedicated soft overhead light for crisp readability from all 360° angles
+    const schemaLight = new THREE.PointLight(0x7dd3fc, 2.2, 3.8, 1.7);
+    schemaLight.position.set(0, 2.02, 0.15);
     group.add(schemaLight);
 
     interface TableSpec {
@@ -1295,18 +1540,18 @@ export class NoirOfficeScene {
       {
         name: 'empleados',
         rows: 8,
-        pos: [-0.46, -0.22],
+        pos: [-0.46, -0.24],
         colorHex: 0x4ee1a0,
         cssColor: '#4ee1a0',
-        lines: ['PK id', 'nombre, puesto', 'salario, estatura_cm'],
+        lines: ['🔑 PK id (INT)', 'nombre, puesto (TEXT)', 'salario, estatura_cm'],
       },
       {
         name: 'salas',
         rows: 5,
-        pos: [0.46, -0.24],
+        pos: [0.46, -0.26],
         colorHex: 0xf6c453,
         cssColor: '#f6c453',
-        lines: ['PK id', 'nombre, piso'],
+        lines: ['🔑 PK id (INT)', 'nombre (TEXT)', 'piso (INT)'],
       },
       {
         name: 'accesos',
@@ -1314,15 +1559,15 @@ export class NoirOfficeScene {
         pos: [0.02, 0.22],
         colorHex: 0x56d8ff,
         cssColor: '#56d8ff',
-        lines: ['PK id', 'FK empleado_id', 'FK sala_id, fecha_hora'],
+        lines: ['🔑 PK id (INT)', '🔗 FK empleado_id', '🔗 FK sala_id, fecha_hora'],
       },
       {
         name: 'llamadas',
         rows: 6,
-        pos: [-0.52, 0.28],
+        pos: [-0.54, 0.28],
         colorHex: 0xff6b81,
         cssColor: '#ff6b81',
-        lines: ['PK id', 'FK origen_id', 'FK destino_id, duracion'],
+        lines: ['🔑 PK id (INT)', '🔗 FK origen_id', '🔗 FK destino_id, duracion'],
       },
       {
         name: 'depositos',
@@ -1330,7 +1575,7 @@ export class NoirOfficeScene {
         pos: [0.54, 0.26],
         colorHex: 0xb388ff,
         cssColor: '#b388ff',
-        lines: ['PK id', 'FK empleado_id', 'fecha, monto, concepto'],
+        lines: ['🔑 PK id (INT)', '🔗 FK empleado_id', 'fecha, monto, concepto'],
       },
     ];
 
@@ -1341,98 +1586,133 @@ export class NoirOfficeScene {
       const tower = new THREE.Group();
       tower.position.set(t.pos[0], baseTopY, t.pos[1]);
 
-      const layerH = 0.028;
+      const layerH = 0.026;
       const gap = 0.008;
       const w = 0.34;
       const d = 0.24;
       const stackH = t.rows * (layerH + gap);
 
-      // Base socket
-      const socket = new THREE.Mesh(
-        new THREE.BoxGeometry(w + 0.04, 0.018, d + 0.04),
-        brassMat,
-      );
-      socket.position.y = 0.009;
+      // Stepped brass base socket
+      const socket = new THREE.Mesh(new THREE.BoxGeometry(w + 0.05, 0.02, d + 0.05), brassMat);
+      socket.position.y = 0.01;
       tower.add(socket);
 
-      // Stacked physical row plates (1 plate per row in seed.sql)
-      const plateMat = new THREE.MeshStandardMaterial({
-        color: 0x1b283b,
+      // Stacked physical row plates (1 plate per row in seed.sql, alternating subtle shade)
+      const plateMatA = new THREE.MeshStandardMaterial({
+        color: 0x1a2638,
         emissive: t.colorHex,
-        emissiveIntensity: 0.18,
+        emissiveIntensity: 0.16,
         roughness: 0.42,
         metalness: 0.25,
       });
+      const plateMatB = new THREE.MeshStandardMaterial({
+        color: 0x223248,
+        emissive: t.colorHex,
+        emissiveIntensity: 0.24,
+        roughness: 0.4,
+        metalness: 0.28,
+      });
       for (let i = 0; i < t.rows; i++) {
-        const plate = new THREE.Mesh(new THREE.BoxGeometry(w, layerH, d), plateMat);
+        const plate = new THREE.Mesh(
+          new THREE.BoxGeometry(w, layerH, d),
+          i % 2 === 0 ? plateMatA : plateMatB,
+        );
         plate.position.y = 0.024 + i * (layerH + gap) + layerH / 2;
         plate.castShadow = true;
         tower.add(plate);
       }
 
       // Glowing cap representing the table header / Primary Key
+      const capY = 0.024 + stackH + 0.014;
       const cap = new THREE.Mesh(
-        new THREE.BoxGeometry(w + 0.02, 0.026, d + 0.02),
+        new THREE.BoxGeometry(w + 0.025, 0.026, d + 0.025),
         new THREE.MeshStandardMaterial({
           color: t.colorHex,
           emissive: t.colorHex,
-          emissiveIntensity: 0.65,
+          emissiveIntensity: 0.68,
           roughness: 0.25,
         }),
       );
-      cap.position.y = 0.024 + stackH + 0.014;
+      cap.position.y = capY;
       tower.add(cap);
 
-      // Crisp upright floating/mounted CanvasTexture schema card
+      // Physical 3D golden Primary Key (PK) miniature emblem on top corner of each table
+      const pkHead = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.005, 6, 12), brassMat);
+      pkHead.position.set(-w / 2 + 0.03, capY + 0.035, d / 2 - 0.02);
+      tower.add(pkHead);
+      const pkStem = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.024, 0.006), brassMat);
+      pkStem.position.set(-w / 2 + 0.03, capY + 0.016, d / 2 - 0.02);
+      tower.add(pkStem);
+
+      // Brass card holder bracket + double-sided upright CanvasTexture schema card (readable 360°)
+      const holder = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.03), brassMat);
+      holder.position.set(0, capY + 0.025, 0);
+      tower.add(holder);
+
       const cardCanvas = document.createElement('canvas');
-      cardCanvas.width = 320;
-      cardCanvas.height = 176;
+      cardCanvas.width = 340;
+      cardCanvas.height = 186;
       const ctx = cardCanvas.getContext('2d');
       if (ctx) {
-        ctx.fillStyle = '#0c131e';
-        ctx.fillRect(0, 0, 320, 176);
+        ctx.fillStyle = '#0b121d';
+        ctx.fillRect(0, 0, 340, 186);
         ctx.strokeStyle = t.cssColor;
         ctx.lineWidth = 6;
-        ctx.strokeRect(4, 4, 312, 168);
+        ctx.strokeRect(4, 4, 332, 178);
 
         ctx.fillStyle = t.cssColor;
-        ctx.fillRect(4, 4, 312, 46);
-        ctx.fillStyle = '#081018';
+        ctx.fillRect(4, 4, 332, 48);
+        ctx.fillStyle = '#071018';
         ctx.font = 'bold 26px monospace';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillText(`${t.name} (${t.rows})`, 16, 28);
+        ctx.fillText(`${t.name} (${t.rows})`, 16, 29);
 
-        ctx.font = 'bold 20px monospace';
+        ctx.font = 'bold 19px monospace';
         t.lines.forEach((line, idx) => {
-          ctx.fillStyle = line.startsWith('PK')
+          ctx.fillStyle = line.includes('PK')
             ? '#f6c453'
-            : line.startsWith('FK')
+            : line.includes('FK')
               ? '#7dd3fc'
               : '#d8e3f2';
-          ctx.fillText(line, 16, 76 + idx * 32);
+          ctx.fillText(line, 14, 80 + idx * 34);
         });
       }
       const cardTex = new THREE.CanvasTexture(cardCanvas);
-      const cardMesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.38, 0.21),
-        new THREE.MeshBasicMaterial({ map: cardTex, side: THREE.DoubleSide }),
+      const cardFront = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.39, 0.215),
+        new THREE.MeshBasicMaterial({ map: cardTex }),
       );
-      cardMesh.position.set(0, 0.024 + stackH + 0.145, 0.02);
-      cardMesh.rotation.x = -0.22;
-      tower.add(cardMesh);
+      cardFront.position.set(0, capY + 0.135, 0.008);
+      tower.add(cardFront);
+
+      const cardBack = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.39, 0.215),
+        new THREE.MeshBasicMaterial({ map: cardTex }),
+      );
+      cardBack.position.set(0, capY + 0.135, -0.008);
+      cardBack.rotation.y = Math.PI;
+      tower.add(cardBack);
 
       group.add(tower);
-      tableCenters.set(t.name, new THREE.Vector3(t.pos[0], baseTopY + stackH + 0.03, t.pos[1]));
+      tableCenters.set(t.name, new THREE.Vector3(t.pos[0], baseTopY + capY + 0.015, t.pos[1]));
     }
 
-    // Physical 3D Foreign Key (1:N) curved tubes + animated data-pulse beads
-    const fkLinks: { from: string; to: string; color: number; arcHeight: number; lateral: number }[] = [
-      { from: 'empleados', to: 'accesos', color: 0x56d8ff, arcHeight: 0.24, lateral: 0.0 },
-      { from: 'salas', to: 'accesos', color: 0xf6c453, arcHeight: 0.26, lateral: 0.0 },
-      { from: 'empleados', to: 'llamadas', color: 0xff6b81, arcHeight: 0.22, lateral: -0.05 },
-      { from: 'empleados', to: 'llamadas', color: 0xff9aa8, arcHeight: 0.28, lateral: 0.05 },
-      { from: 'empleados', to: 'depositos', color: 0xb388ff, arcHeight: 0.34, lateral: 0.02 },
+    // Physical 3D Foreign Key (1:N) curved tubes + brass flanges + floating FK labels + animated pulse beads
+    const fkLinks: {
+      from: string;
+      to: string;
+      label: string;
+      color: number;
+      cssColor: string;
+      arcHeight: number;
+      lateral: number;
+    }[] = [
+      { from: 'empleados', to: 'accesos', label: '1:N empleado_id', color: 0x56d8ff, cssColor: '#56d8ff', arcHeight: 0.26, lateral: 0.0 },
+      { from: 'salas', to: 'accesos', label: '1:N sala_id', color: 0xf6c453, cssColor: '#f6c453', arcHeight: 0.28, lateral: 0.0 },
+      { from: 'empleados', to: 'llamadas', label: '1:N origen_id', color: 0xff6b81, cssColor: '#ff6b81', arcHeight: 0.23, lateral: -0.055 },
+      { from: 'empleados', to: 'llamadas', label: '1:N destino_id', color: 0xff9aa8, cssColor: '#ff9aa8', arcHeight: 0.31, lateral: 0.055 },
+      { from: 'empleados', to: 'depositos', label: '1:N empleado_id', color: 0xb388ff, cssColor: '#b388ff', arcHeight: 0.37, lateral: 0.02 },
     ];
 
     this.schemaPulses = [];
@@ -1448,24 +1728,57 @@ export class NoirOfficeScene {
       const mid = start.clone().lerp(end, 0.5);
       mid.y = Math.max(start.y, end.y) + link.arcHeight;
 
+      // Brass pipe terminal flanges at both ends
+      for (const pt of [start, end]) {
+        const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.018, 8), brassMat);
+        flange.position.copy(pt);
+        group.add(flange);
+      }
+
       const curve = new THREE.CatmullRomCurve3([start, mid, end]);
       const tube = new THREE.Mesh(
-        new THREE.TubeGeometry(curve, 24, 0.0085, 6, false),
+        new THREE.TubeGeometry(curve, 26, 0.009, 6, false),
         new THREE.MeshStandardMaterial({
           color: link.color,
           emissive: link.color,
-          emissiveIntensity: 0.72,
+          emissiveIntensity: 0.78,
           roughness: 0.25,
         }),
       );
       group.add(tube);
 
+      // Floating miniature double-sided FK relation badge at arc apex
+      const badgeCanvas = document.createElement('canvas');
+      badgeCanvas.width = 224;
+      badgeCanvas.height = 44;
+      const bctx = badgeCanvas.getContext('2d');
+      if (bctx) {
+        bctx.fillStyle = '#09101a';
+        bctx.fillRect(0, 0, 224, 44);
+        bctx.strokeStyle = link.cssColor;
+        bctx.lineWidth = 4;
+        bctx.strokeRect(2, 2, 220, 40);
+        bctx.fillStyle = link.cssColor;
+        bctx.font = 'bold 20px monospace';
+        bctx.textAlign = 'center';
+        bctx.textBaseline = 'middle';
+        bctx.fillText(link.label, 112, 23);
+      }
+      const badgeTex = new THREE.CanvasTexture(badgeCanvas);
+      const apex = curve.getPoint(0.5);
+      const badge = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.24, 0.048),
+        new THREE.MeshBasicMaterial({ map: badgeTex, side: THREE.DoubleSide }),
+      );
+      badge.position.set(apex.x, apex.y + 0.035, apex.z);
+      group.add(badge);
+
       const bead = new THREE.Mesh(
-        new THREE.SphereGeometry(0.02, 8, 8),
+        new THREE.SphereGeometry(0.021, 8, 8),
         new THREE.MeshStandardMaterial({
           color: 0xffffff,
           emissive: link.color,
-          emissiveIntensity: 1.5,
+          emissiveIntensity: 1.55,
         }),
       );
       bead.position.copy(curve.getPoint(0.25));
@@ -1478,8 +1791,8 @@ export class NoirOfficeScene {
       });
     });
 
-    this.tagInteractable(group, 'schema', 'Maqueta BD · Tablas y relaciones (PK/FK)');
-    this.scene.add(group);
+    this.tagInteractable(root, 'schema', '🗄️ Maqueta BD · Clic para inspeccionar y rotar 360°');
+    this.scene.add(root);
   }
 
   public highlightRoom(roomId?: number): void {
@@ -1903,6 +2216,7 @@ export class NoirOfficeScene {
   public focusCamera(focus: CameraFocus): void {
     this.activeFocus = focus;
     this.setHoveredObject(null);
+    this.dioramaZoomOffset = 0;
     if (focus === 'overview') {
       this.overviewPanX = 0;
     }
@@ -1920,6 +2234,20 @@ export class NoirOfficeScene {
     this.reducedMotion = reduced;
   }
 
+  private handleWheel = (e: WheelEvent): void => {
+    if (this.activeFocus !== 'museum' && this.activeFocus !== 'schema') return;
+    this.dioramaZoomOffset = THREE.MathUtils.clamp(
+      this.dioramaZoomOffset + e.deltaY * 0.0007,
+      -0.42,
+      0.55,
+    );
+    const preset = CAMERA_PRESETS[this.activeFocus];
+    const basePos = new THREE.Vector3(...preset.pos);
+    const look = new THREE.Vector3(...preset.look);
+    const dir = basePos.clone().sub(look).normalize();
+    this.targetPos.copy(basePos).addScaledVector(dir, this.dioramaZoomOffset);
+  };
+
   private handlePointerDown = (e: PointerEvent): void => {
     if (e.button !== 0) return;
     this.isPointerDown = true;
@@ -1927,6 +2255,11 @@ export class NoirOfficeScene {
     this.dragStartX = e.clientX;
     this.dragStartY = e.clientY;
     this.dragStartPanX = this.overviewPanX;
+    if (this.activeFocus === 'museum') {
+      this.dragStartRotY = this.museumTargetRotY;
+    } else if (this.activeFocus === 'schema') {
+      this.dragStartRotY = this.schemaTargetRotY;
+    }
   };
 
   private handlePointerUp = (e: PointerEvent): void => {
@@ -1944,22 +2277,41 @@ export class NoirOfficeScene {
   private handlePointerMove = (e: PointerEvent): void => {
     if (!this.renderer) return;
 
-    if (this.isPointerDown && this.activeFocus === 'overview') {
+    if (
+      this.isPointerDown &&
+      (this.activeFocus === 'overview' ||
+        this.activeFocus === 'museum' ||
+        this.activeFocus === 'schema')
+    ) {
       const dx = e.clientX - this.dragStartX;
       const dy = e.clientY - this.dragStartY;
-      if (!this.isDraggingPan && Math.hypot(dx, dy) > 12) {
+      const threshold = this.activeFocus === 'overview' ? 12 : 6;
+      if (!this.isDraggingPan && Math.hypot(dx, dy) > threshold) {
         this.isDraggingPan = true;
         this.setHoveredObject(null);
         this.callbacks.onHoverLabel?.(null);
       }
       if (this.isDraggingPan) {
-        this.overviewPanX = THREE.MathUtils.clamp(this.dragStartPanX - dx * 0.0045, -1.35, 1.35);
-        const base = CAMERA_PRESETS.overview;
-        this.targetPos.set(base.pos[0] + this.overviewPanX * 0.65, base.pos[1], base.pos[2]);
-        this.targetLook.set(base.look[0] + this.overviewPanX * 1.15, base.look[1], base.look[2]);
+        if (this.activeFocus === 'overview') {
+          this.overviewPanX = THREE.MathUtils.clamp(this.dragStartPanX - dx * 0.0045, -1.35, 1.35);
+          const base = CAMERA_PRESETS.overview;
+          this.targetPos.set(base.pos[0] + this.overviewPanX * 0.65, base.pos[1], base.pos[2]);
+          this.targetLook.set(base.look[0] + this.overviewPanX * 1.15, base.look[1], base.look[2]);
+        } else if (this.activeFocus === 'museum') {
+          this.museumTargetRotY = this.dragStartRotY + dx * 0.011;
+        } else if (this.activeFocus === 'schema') {
+          this.schemaTargetRotY = this.dragStartRotY + dx * 0.011;
+        }
         this.renderer.domElement.style.cursor = 'grabbing';
         return;
       }
+    }
+
+    if (this.activeFocus === 'museum' || this.activeFocus === 'schema') {
+      this.renderer.domElement.style.cursor = 'grab';
+      this.callbacks.onHoverLabel?.(null);
+      this.setHoveredObject(null);
+      return;
     }
 
     const rect = this.renderer.domElement.getBoundingClientRect();
@@ -2049,6 +2401,17 @@ export class NoirOfficeScene {
     }
     this.currentLook.lerp(this.targetLook, lerpFactor);
     this.camera.lookAt(this.currentLook);
+
+    // Smooth 360° turntable rotation for both physical 3D dioramas
+    const rotLerp = this.reducedMotion ? 1 : 0.14;
+    if (this.museumTurntable) {
+      this.museumTurntable.rotation.y +=
+        (this.museumTargetRotY - this.museumTurntable.rotation.y) * rotLerp;
+    }
+    if (this.schemaTurntable) {
+      this.schemaTurntable.rotation.y +=
+        (this.schemaTargetRotY - this.schemaTurntable.rotation.y) * rotLerp;
+    }
 
     // Dynamic fog density (clearer when looking out onto the noir street)
     if (this.scene.fog instanceof THREE.FogExp2) {
@@ -2196,6 +2559,7 @@ export class NoirOfficeScene {
     if (this.renderer) {
       this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
       this.renderer.domElement.removeEventListener('pointermove', this.handlePointerMove);
+      this.renderer.domElement.removeEventListener('wheel', this.handleWheel);
       this.renderer.dispose();
     }
   }
