@@ -464,6 +464,7 @@ body {
 
 .modal-backdrop.open {
   display: grid;
+  pointer-events: auto;
 }
 
 .modal-card {

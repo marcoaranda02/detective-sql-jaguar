@@ -56,7 +56,7 @@ const CAMERA_PRESETS: Record<CameraFocus, { pos: [number, number, number]; look:
   corkboard: { pos: [-1.5, 2.1, 2.2], look: [-1.65, 1.95, -2.1] },
   cabinet: { pos: [2.2, 1.75, 2.55], look: [2.55, 1.2, -1.0] },
   museum: { pos: [1.35, 2.02, 1.85], look: [1.22, 1.22, 0.12] },
-  schema: { pos: [-1.52, 2.02, 3.05], look: [-2.55, 1.26, 1.35] },
+  schema: { pos: [-1.85, 2.02, 3.05], look: [-2.95, 1.26, 1.35] },
 };
 
 const ROOM_LABELS: Record<number, string> = {
@@ -1191,8 +1191,8 @@ export class NoirOfficeScene {
    */
   private buildSchemaDiorama(): void {
     const group = new THREE.Group();
-    group.position.set(-2.55, 0, 1.35);
-    group.rotation.y = 0.42;
+    group.position.set(-2.95, 0, 1.35);
+    group.rotation.y = 0.44;
 
     const woodMat = new THREE.MeshStandardMaterial({ color: 0x221914, roughness: 0.72 });
     const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4aa55, metalness: 0.72, roughness: 0.28 });
@@ -1274,6 +1274,7 @@ export class NoirOfficeScene {
       new THREE.BufferGeometry().setFromPoints(gridPts),
       new THREE.LineBasicMaterial({ color: 0x26415e, transparent: true, opacity: 0.45 }),
     );
+    gridLines.raycast = () => {};
     group.add(gridLines);
 
     // Dedicated soft cyan-amber overhead light for crisp readability
@@ -1581,38 +1582,48 @@ export class NoirOfficeScene {
     this.scene.add(winGroup);
   }
 
-  /** Physical 3D leather-bound SQL Encyclopedia book on the front-left desk */
+  /** Physical 3D leather-bound SQL Encyclopedia book propped on a brass easel on the front-left desk */
   private buildEncyclopediaBook(): void {
     const group = new THREE.Group();
-    group.position.set(-1.62, 1.02, 0.72);
-    group.rotation.y = 0.24;
+    group.position.set(-1.52, 1.02, 0.76);
+    group.rotation.y = 0.28;
 
     const coverMat = new THREE.MeshStandardMaterial({ color: 0x0f4d3a, roughness: 0.55, metalness: 0.12 });
     const pagesMat = new THREE.MeshStandardMaterial({ color: 0xe6dcc4, roughness: 0.85 });
     const goldMat = new THREE.MeshStandardMaterial({ color: 0xd4aa55, metalness: 0.72, roughness: 0.3 });
 
-    const pages = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.068, 0.42), pagesMat);
+    // Small brass reading easel base
+    const easelBase = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.018, 0.26), goldMat);
+    easelBase.position.set(0, 0.009, 0.02);
+    group.add(easelBase);
+
+    // Tilted book sub-group so the embossed "MANUAL SQL" cover faces the camera cleanly
+    const book = new THREE.Group();
+    book.position.set(0, 0.14, 0.0);
+    book.rotation.x = 0.82;
+
+    const pages = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.072, 0.44), pagesMat);
     pages.position.set(0.01, 0.044, 0);
-    group.add(pages);
+    book.add(pages);
 
-    const botCover = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.012, 0.45), coverMat);
-    botCover.position.set(0, 0.006, 0);
+    const botCover = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.014, 0.47), coverMat);
+    botCover.position.set(0, 0.007, 0);
     botCover.castShadow = true;
-    group.add(botCover);
+    book.add(botCover);
 
-    const topCover = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.012, 0.45), coverMat);
-    topCover.position.set(0, 0.084, 0);
+    const topCover = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.014, 0.47), coverMat);
+    topCover.position.set(0, 0.086, 0);
     topCover.castShadow = true;
-    group.add(topCover);
+    book.add(topCover);
 
-    const spine = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.09, 0.45), coverMat);
-    spine.position.set(-0.165, 0.045, 0);
-    group.add(spine);
+    const spine = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.094, 0.47), coverMat);
+    spine.position.set(-0.174, 0.046, 0);
+    book.add(spine);
 
     // Gold bookmark ribbon peeking out
-    const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.005, 0.12), goldMat);
-    ribbon.position.set(0.02, 0.045, 0.25);
-    group.add(ribbon);
+    const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.006, 0.13), goldMat);
+    ribbon.position.set(0.02, 0.045, 0.26);
+    book.add(ribbon);
 
     // Embossed gold cover title
     const canvas = document.createElement('canvas');
@@ -1626,10 +1637,10 @@ export class NoirOfficeScene {
       ctx.lineWidth = 8;
       ctx.strokeRect(14, 14, 228, 292);
       ctx.fillStyle = '#f6d27a';
-      ctx.font = 'bold 34px Georgia, serif';
+      ctx.font = 'bold 36px Georgia, serif';
       ctx.textAlign = 'center';
-      ctx.fillText('MANUAL', 128, 115);
-      ctx.fillText('SQL', 128, 160);
+      ctx.fillText('MANUAL', 128, 112);
+      ctx.fillText('SQL', 128, 158);
       ctx.font = 'bold 20px monospace';
       ctx.fillStyle = '#8ef5c6';
       ctx.fillText('ENCICLOPEDIA', 128, 218);
@@ -1637,13 +1648,14 @@ export class NoirOfficeScene {
     }
     const tex = new THREE.CanvasTexture(canvas);
     const labelPlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.32, 0.41),
+      new THREE.PlaneGeometry(0.34, 0.43),
       new THREE.MeshBasicMaterial({ map: tex }),
     );
     labelPlane.rotation.x = -Math.PI / 2;
-    labelPlane.position.set(0.005, 0.091, 0);
-    group.add(labelPlane);
+    labelPlane.position.set(0.005, 0.094, 0);
+    book.add(labelPlane);
 
+    group.add(book);
     this.tagInteractable(group, 'encyclopedia', '📚 Manual SQL · Enciclopedia gratuita (0 pts)');
     this.scene.add(group);
   }
