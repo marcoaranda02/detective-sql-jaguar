@@ -146,12 +146,18 @@ export class NoirOfficeScene {
     offset: number;
   }[] = [];
 
-  // Physical overview drag-pan state (look around the office without a topbar)
+  // Physical overview drag-pan & reliable left-click selection state
   private overviewPanX = 0;
+  private isPointerDown = false;
   private isDraggingPan = false;
   private dragStartX = 0;
+  private dragStartY = 0;
   private dragStartPanX = 0;
-  private dragMoved = false;
+
+  // Hover glow highlight state for interactable 3D objects
+  private hoveredRoot: THREE.Object3D | null = null;
+  private hoverSavedEmissive = new Map<THREE.Mesh, { color: number; intensity: number }>();
+  private hoverLight: THREE.PointLight | null = null;
 
   // Window blinds animation & exterior Noir street
   private activeFocus: CameraFocus = 'overview';
@@ -193,6 +199,8 @@ export class NoirOfficeScene {
     this.container.appendChild(this.renderer.domElement);
 
     this.buildLights();
+    this.hoverLight = new THREE.PointLight(0x8ef5c6, 0, 2.6, 1.7);
+    this.scene.add(this.hoverLight);
     this.buildRoomShell();
     this.buildDeskAndLamp();
     this.buildComputer();
@@ -222,7 +230,6 @@ export class NoirOfficeScene {
     this.renderer.domElement.addEventListener('pointerdown', this.handlePointerDown);
     window.addEventListener('pointerup', this.handlePointerUp);
     this.renderer.domElement.addEventListener('pointermove', this.handlePointerMove);
-    this.renderer.domElement.addEventListener('click', this.handleClick);
 
     this.active = true;
     this.animate();
@@ -1823,12 +1830,67 @@ export class NoirOfficeScene {
     root.traverse((obj) => {
       obj.userData.interactTarget = target;
       obj.userData.interactLabel = label;
+      obj.userData.interactRoot = root;
     });
     this.interactables.push(root);
   }
 
+  private setHoveredObject(root: THREE.Object3D | null): void {
+    if (this.hoveredRoot === root) return;
+
+    // Restore previous hovered object's materials
+    if (this.hoveredRoot) {
+      this.hoverSavedEmissive.forEach((saved, mesh) => {
+        const mat = mesh.material;
+        if (mat instanceof THREE.MeshStandardMaterial) {
+          mat.emissive.setHex(saved.color);
+          mat.emissiveIntensity = saved.intensity;
+        }
+      });
+      this.hoverSavedEmissive.clear();
+    }
+
+    this.hoveredRoot = root;
+
+    if (!root) {
+      if (this.hoverLight) this.hoverLight.intensity = 0;
+      return;
+    }
+
+    // Gently illuminate hovered interactable object
+    root.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      if (!(obj.material instanceof THREE.MeshStandardMaterial)) return;
+      // Clone shared material once per mesh so hovering one object never lights up unrelated meshes
+      if (!obj.userData.hoverMatCloned) {
+        obj.material = obj.material.clone();
+        obj.userData.hoverMatCloned = true;
+      }
+      const mat = obj.material as THREE.MeshStandardMaterial;
+      const origColor = mat.emissive.getHex();
+      const origIntensity = mat.emissiveIntensity;
+      this.hoverSavedEmissive.set(obj, { color: origColor, intensity: origIntensity });
+
+      if (origColor === 0x000000) {
+        mat.emissive.setHex(0x2d6b56);
+        mat.emissiveIntensity = 0.34;
+      } else {
+        mat.emissiveIntensity = Math.min(1.45, origIntensity + 0.32);
+      }
+    });
+
+    if (this.hoverLight) {
+      const box = new THREE.Box3().setFromObject(root);
+      const center = new THREE.Vector3();
+      box.getCenter(center);
+      this.hoverLight.position.set(center.x, center.y + 0.42, center.z + 0.45);
+      this.hoverLight.intensity = 1.65;
+    }
+  }
+
   public focusCamera(focus: CameraFocus): void {
     this.activeFocus = focus;
+    this.setHoveredObject(null);
     if (focus === 'overview') {
       this.overviewPanX = 0;
     }
@@ -1847,31 +1909,45 @@ export class NoirOfficeScene {
   }
 
   private handlePointerDown = (e: PointerEvent): void => {
-    if (this.activeFocus !== 'overview') return;
-    this.isDraggingPan = true;
-    this.dragMoved = false;
+    if (e.button !== 0) return;
+    this.isPointerDown = true;
+    this.isDraggingPan = false;
     this.dragStartX = e.clientX;
+    this.dragStartY = e.clientY;
     this.dragStartPanX = this.overviewPanX;
   };
 
-  private handlePointerUp = (): void => {
+  private handlePointerUp = (e: PointerEvent): void => {
+    if (!this.isPointerDown || e.button !== 0) return;
+    const dist = Math.hypot(e.clientX - this.dragStartX, e.clientY - this.dragStartY);
+    const wasDrag = this.isDraggingPan || dist > 12;
+    this.isPointerDown = false;
     this.isDraggingPan = false;
+
+    if (!wasDrag) {
+      this.selectInteractableAt(e.clientX, e.clientY);
+    }
   };
 
   private handlePointerMove = (e: PointerEvent): void => {
     if (!this.renderer) return;
 
-    if (this.isDraggingPan && this.activeFocus === 'overview') {
+    if (this.isPointerDown && this.activeFocus === 'overview') {
       const dx = e.clientX - this.dragStartX;
-      if (Math.abs(dx) > 5) {
-        this.dragMoved = true;
+      const dy = e.clientY - this.dragStartY;
+      if (!this.isDraggingPan && Math.hypot(dx, dy) > 12) {
+        this.isDraggingPan = true;
+        this.setHoveredObject(null);
+        this.callbacks.onHoverLabel?.(null);
       }
-      this.overviewPanX = THREE.MathUtils.clamp(this.dragStartPanX - dx * 0.0045, -1.35, 1.35);
-      const base = CAMERA_PRESETS.overview;
-      this.targetPos.set(base.pos[0] + this.overviewPanX * 0.65, base.pos[1], base.pos[2]);
-      this.targetLook.set(base.look[0] + this.overviewPanX * 1.15, base.look[1], base.look[2]);
-      this.renderer.domElement.style.cursor = 'grabbing';
-      return;
+      if (this.isDraggingPan) {
+        this.overviewPanX = THREE.MathUtils.clamp(this.dragStartPanX - dx * 0.0045, -1.35, 1.35);
+        const base = CAMERA_PRESETS.overview;
+        this.targetPos.set(base.pos[0] + this.overviewPanX * 0.65, base.pos[1], base.pos[2]);
+        this.targetLook.set(base.look[0] + this.overviewPanX * 1.15, base.look[1], base.look[2]);
+        this.renderer.domElement.style.cursor = 'grabbing';
+        return;
+      }
     }
 
     const rect = this.renderer.domElement.getBoundingClientRect();
@@ -1883,21 +1959,20 @@ export class NoirOfficeScene {
     if (hits.length > 0 && hits[0].object.userData.interactLabel) {
       this.renderer.domElement.style.cursor = 'pointer';
       this.callbacks.onHoverLabel?.(String(hits[0].object.userData.interactLabel));
+      const root = (hits[0].object.userData.interactRoot as THREE.Object3D | undefined) ?? null;
+      this.setHoveredObject(root);
     } else {
       this.renderer.domElement.style.cursor = this.activeFocus === 'overview' ? 'grab' : 'default';
       this.callbacks.onHoverLabel?.(null);
+      this.setHoveredObject(null);
     }
   };
 
-  private handleClick = (e: MouseEvent): void => {
+  private selectInteractableAt(clientX: number, clientY: number): void {
     if (!this.renderer) return;
-    if (this.dragMoved) {
-      this.dragMoved = false;
-      return;
-    }
     const rect = this.renderer.domElement.getBoundingClientRect();
-    this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-    this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    this.pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    this.pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
 
     this.raycaster.setFromCamera(this.pointer, this.camera);
     const hits = this.raycaster.intersectObjects(this.interactables, true);
@@ -1918,6 +1993,7 @@ export class NoirOfficeScene {
         | 'radio'
         | 'mastery'
         | 'about';
+      this.setHoveredObject(null);
       if (target === 'postit' || target === 'folder') {
         this.focusCamera('computer');
       } else if (
@@ -1932,7 +2008,7 @@ export class NoirOfficeScene {
       }
       this.callbacks.onInteract(target);
     }
-  };
+  }
 
   private handleResize = (): void => {
     if (!this.renderer || !this.camera) return;
@@ -2108,7 +2184,6 @@ export class NoirOfficeScene {
     if (this.renderer) {
       this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
       this.renderer.domElement.removeEventListener('pointermove', this.handlePointerMove);
-      this.renderer.domElement.removeEventListener('click', this.handleClick);
       this.renderer.dispose();
     }
   }

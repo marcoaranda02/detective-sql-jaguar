@@ -38,6 +38,10 @@ body {
   pointer-events: auto;
 }
 
+#app {
+  pointer-events: none;
+}
+
 .app-shell {
   position: relative;
   z-index: 10;
