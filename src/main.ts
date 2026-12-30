@@ -98,6 +98,8 @@ async function bootstrap(): Promise<void> {
           shell.openArchivero();
         } else if (target === 'museum') {
           scene3d?.focusCamera('museum');
+        } else if (target === 'schema') {
+          shell.setSchemaDioramaView(true);
         }
       },
       onHoverLabel: (label) => {

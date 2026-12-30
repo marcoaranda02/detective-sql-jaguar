@@ -10,7 +10,8 @@ export type CameraFocus =
   | 'window'
   | 'corkboard'
   | 'cabinet'
-  | 'museum';
+  | 'museum'
+  | 'schema';
 
 export interface MonitorScreenRect {
   left: number;
@@ -27,6 +28,7 @@ export interface NoirSceneCallbacks {
       | 'corkboard'
       | 'cabinet'
       | 'museum'
+      | 'schema'
       | 'notebook'
       | 'postit'
       | 'folder'
@@ -50,6 +52,7 @@ const CAMERA_PRESETS: Record<CameraFocus, { pos: [number, number, number]; look:
   corkboard: { pos: [-1.5, 2.1, 2.2], look: [-1.65, 1.95, -2.1] },
   cabinet: { pos: [2.2, 1.75, 2.55], look: [2.55, 1.2, -1.0] },
   museum: { pos: [1.35, 2.02, 1.85], look: [1.22, 1.22, 0.12] },
+  schema: { pos: [-1.52, 2.02, 3.05], look: [-2.55, 1.26, 1.35] },
 };
 
 const ROOM_LABELS: Record<number, string> = {
@@ -131,6 +134,14 @@ export class NoirOfficeScene {
   private printerHasPaper = false;
   private printerPaperProgress = 0;
 
+  // 3D Relational Database Schema Diorama (animated FK data-pulse beads)
+  private schemaPulses: {
+    mesh: THREE.Mesh;
+    curve: THREE.CatmullRomCurve3;
+    speed: number;
+    offset: number;
+  }[] = [];
+
   // Window blinds animation & exterior Noir street
   private activeFocus: CameraFocus = 'overview';
   private windowSlats: { mesh: THREE.Mesh; closedY: number; openY: number }[] = [];
@@ -181,6 +192,7 @@ export class NoirOfficeScene {
     this.buildCorkboard();
     this.buildFilingCabinet();
     this.buildMuseumDiorama();
+    this.buildSchemaDiorama();
     this.buildWindowAndRain();
 
     // Exterior Film-Noir street visible through the open window aperture
@@ -1147,6 +1159,304 @@ export class NoirOfficeScene {
     this.highlightRoom(4);
   }
 
+  /**
+   * Second 3D Physical Diorama: Relational Database Schema ("Maqueta BD")
+   * Represents the 5 tables of El Jaguar de Jade as stacked 3D row towers on a
+   * brass-trimmed walnut pedestal, linked by glowing 3D Foreign Key (1:N) pipes
+   * with animated data pulses so the player can inspect PK/FK relationships physically.
+   */
+  private buildSchemaDiorama(): void {
+    const group = new THREE.Group();
+    group.position.set(-2.55, 0, 1.35);
+    group.rotation.y = 0.42;
+
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x221914, roughness: 0.72 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4aa55, metalness: 0.72, roughness: 0.28 });
+    const plinthMat = new THREE.MeshStandardMaterial({ color: 0x111926, roughness: 0.52, metalness: 0.2 });
+
+    // Pedestal stand (height 0.94)
+    const baseFoot = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.08, 0.86), woodMat);
+    baseFoot.position.set(0, 0.04, 0);
+    baseFoot.receiveShadow = true;
+    group.add(baseFoot);
+
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.82, 0.42), woodMat);
+    pillar.position.set(0, 0.49, 0);
+    pillar.castShadow = true;
+    group.add(pillar);
+
+    // Brass collar trim on pedestal
+    const collar = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.04, 0.48), brassMat);
+    collar.position.set(0, 0.88, 0);
+    group.add(collar);
+
+    // Tabletop plinth (y = 0.94)
+    const tableTop = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.07, 1.28), woodMat);
+    tableTop.position.set(0, 0.935, 0);
+    tableTop.castShadow = true;
+    tableTop.receiveShadow = true;
+    group.add(tableTop);
+
+    const boardY = 0.99;
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.04, 1.16), plinthMat);
+    plinth.position.set(0, boardY, 0);
+    group.add(plinth);
+
+    // Brass border rails around the plinth
+    const railFB = new THREE.BoxGeometry(1.58, 0.025, 0.02);
+    const railF = new THREE.Mesh(railFB, brassMat);
+    railF.position.set(0, boardY + 0.02, 0.58);
+    group.add(railF);
+    const railB = new THREE.Mesh(railFB, brassMat);
+    railB.position.set(0, boardY + 0.02, -0.58);
+    group.add(railB);
+
+    // Front brass title plaque
+    const plaqueCanvas = document.createElement('canvas');
+    plaqueCanvas.width = 512;
+    plaqueCanvas.height = 64;
+    const pctx = plaqueCanvas.getContext('2d');
+    if (pctx) {
+      pctx.fillStyle = '#2a1f10';
+      pctx.fillRect(0, 0, 512, 64);
+      pctx.strokeStyle = '#d4aa55';
+      pctx.lineWidth = 4;
+      pctx.strokeRect(4, 4, 504, 56);
+      pctx.fillStyle = '#f6d27a';
+      pctx.font = 'bold 24px monospace';
+      pctx.textAlign = 'center';
+      pctx.textBaseline = 'middle';
+      pctx.fillText('MAQUETA RELACIONAL · 5 TABLAS (PK / FK)', 256, 33);
+    }
+    const plaqueTex = new THREE.CanvasTexture(plaqueCanvas);
+    const plaqueMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.84, 0.095),
+      new THREE.MeshBasicMaterial({ map: plaqueTex }),
+    );
+    plaqueMesh.position.set(0, 0.935, 0.642);
+    group.add(plaqueMesh);
+
+    // Subtle etched blueprint grid on top of plinth
+    const gridPts: THREE.Vector3[] = [];
+    for (let x = -0.72; x <= 0.721; x += 0.18) {
+      gridPts.push(new THREE.Vector3(x, boardY + 0.022, -0.52));
+      gridPts.push(new THREE.Vector3(x, boardY + 0.022, 0.52));
+    }
+    for (let z = -0.52; z <= 0.521; z += 0.173) {
+      gridPts.push(new THREE.Vector3(-0.72, boardY + 0.022, z));
+      gridPts.push(new THREE.Vector3(0.72, boardY + 0.022, z));
+    }
+    const gridLines = new THREE.LineSegments(
+      new THREE.BufferGeometry().setFromPoints(gridPts),
+      new THREE.LineBasicMaterial({ color: 0x26415e, transparent: true, opacity: 0.45 }),
+    );
+    group.add(gridLines);
+
+    // Dedicated soft cyan-amber overhead light for crisp readability
+    const schemaLight = new THREE.PointLight(0x7dd3fc, 2.1, 3.6, 1.8);
+    schemaLight.position.set(0, 1.98, 0.2);
+    group.add(schemaLight);
+
+    interface TableSpec {
+      name: string;
+      rows: number;
+      pos: [number, number];
+      colorHex: number;
+      cssColor: string;
+      lines: string[];
+    }
+
+    const tables: TableSpec[] = [
+      {
+        name: 'empleados',
+        rows: 8,
+        pos: [-0.46, -0.22],
+        colorHex: 0x4ee1a0,
+        cssColor: '#4ee1a0',
+        lines: ['PK id', 'nombre, puesto', 'salario, estatura_cm'],
+      },
+      {
+        name: 'salas',
+        rows: 5,
+        pos: [0.46, -0.24],
+        colorHex: 0xf6c453,
+        cssColor: '#f6c453',
+        lines: ['PK id', 'nombre, piso'],
+      },
+      {
+        name: 'accesos',
+        rows: 10,
+        pos: [0.02, 0.22],
+        colorHex: 0x56d8ff,
+        cssColor: '#56d8ff',
+        lines: ['PK id', 'FK empleado_id', 'FK sala_id, fecha_hora'],
+      },
+      {
+        name: 'llamadas',
+        rows: 6,
+        pos: [-0.52, 0.28],
+        colorHex: 0xff6b81,
+        cssColor: '#ff6b81',
+        lines: ['PK id', 'FK origen_id', 'FK destino_id, duracion'],
+      },
+      {
+        name: 'depositos',
+        rows: 6,
+        pos: [0.54, 0.26],
+        colorHex: 0xb388ff,
+        cssColor: '#b388ff',
+        lines: ['PK id', 'FK empleado_id', 'fecha, monto, concepto'],
+      },
+    ];
+
+    const tableCenters = new Map<string, THREE.Vector3>();
+    const baseTopY = boardY + 0.02;
+
+    for (const t of tables) {
+      const tower = new THREE.Group();
+      tower.position.set(t.pos[0], baseTopY, t.pos[1]);
+
+      const layerH = 0.028;
+      const gap = 0.008;
+      const w = 0.34;
+      const d = 0.24;
+      const stackH = t.rows * (layerH + gap);
+
+      // Base socket
+      const socket = new THREE.Mesh(
+        new THREE.BoxGeometry(w + 0.04, 0.018, d + 0.04),
+        brassMat,
+      );
+      socket.position.y = 0.009;
+      tower.add(socket);
+
+      // Stacked physical row plates (1 plate per row in seed.sql)
+      const plateMat = new THREE.MeshStandardMaterial({
+        color: 0x1b283b,
+        emissive: t.colorHex,
+        emissiveIntensity: 0.18,
+        roughness: 0.42,
+        metalness: 0.25,
+      });
+      for (let i = 0; i < t.rows; i++) {
+        const plate = new THREE.Mesh(new THREE.BoxGeometry(w, layerH, d), plateMat);
+        plate.position.y = 0.024 + i * (layerH + gap) + layerH / 2;
+        plate.castShadow = true;
+        tower.add(plate);
+      }
+
+      // Glowing cap representing the table header / Primary Key
+      const cap = new THREE.Mesh(
+        new THREE.BoxGeometry(w + 0.02, 0.026, d + 0.02),
+        new THREE.MeshStandardMaterial({
+          color: t.colorHex,
+          emissive: t.colorHex,
+          emissiveIntensity: 0.65,
+          roughness: 0.25,
+        }),
+      );
+      cap.position.y = 0.024 + stackH + 0.014;
+      tower.add(cap);
+
+      // Crisp upright floating/mounted CanvasTexture schema card
+      const cardCanvas = document.createElement('canvas');
+      cardCanvas.width = 320;
+      cardCanvas.height = 176;
+      const ctx = cardCanvas.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = '#0c131e';
+        ctx.fillRect(0, 0, 320, 176);
+        ctx.strokeStyle = t.cssColor;
+        ctx.lineWidth = 6;
+        ctx.strokeRect(4, 4, 312, 168);
+
+        ctx.fillStyle = t.cssColor;
+        ctx.fillRect(4, 4, 312, 46);
+        ctx.fillStyle = '#081018';
+        ctx.font = 'bold 26px monospace';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`${t.name} (${t.rows})`, 16, 28);
+
+        ctx.font = 'bold 20px monospace';
+        t.lines.forEach((line, idx) => {
+          ctx.fillStyle = line.startsWith('PK')
+            ? '#f6c453'
+            : line.startsWith('FK')
+              ? '#7dd3fc'
+              : '#d8e3f2';
+          ctx.fillText(line, 16, 76 + idx * 32);
+        });
+      }
+      const cardTex = new THREE.CanvasTexture(cardCanvas);
+      const cardMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.38, 0.21),
+        new THREE.MeshBasicMaterial({ map: cardTex, side: THREE.DoubleSide }),
+      );
+      cardMesh.position.set(0, 0.024 + stackH + 0.145, 0.02);
+      cardMesh.rotation.x = -0.22;
+      tower.add(cardMesh);
+
+      group.add(tower);
+      tableCenters.set(t.name, new THREE.Vector3(t.pos[0], baseTopY + stackH + 0.03, t.pos[1]));
+    }
+
+    // Physical 3D Foreign Key (1:N) curved tubes + animated data-pulse beads
+    const fkLinks: { from: string; to: string; color: number; arcHeight: number; lateral: number }[] = [
+      { from: 'empleados', to: 'accesos', color: 0x56d8ff, arcHeight: 0.24, lateral: 0.0 },
+      { from: 'salas', to: 'accesos', color: 0xf6c453, arcHeight: 0.26, lateral: 0.0 },
+      { from: 'empleados', to: 'llamadas', color: 0xff6b81, arcHeight: 0.22, lateral: -0.05 },
+      { from: 'empleados', to: 'llamadas', color: 0xff9aa8, arcHeight: 0.28, lateral: 0.05 },
+      { from: 'empleados', to: 'depositos', color: 0xb388ff, arcHeight: 0.34, lateral: 0.02 },
+    ];
+
+    this.schemaPulses = [];
+    fkLinks.forEach((link, idx) => {
+      const a = tableCenters.get(link.from);
+      const b = tableCenters.get(link.to);
+      if (!a || !b) return;
+
+      const start = a.clone();
+      const end = b.clone();
+      start.x += link.lateral;
+      end.x += link.lateral;
+      const mid = start.clone().lerp(end, 0.5);
+      mid.y = Math.max(start.y, end.y) + link.arcHeight;
+
+      const curve = new THREE.CatmullRomCurve3([start, mid, end]);
+      const tube = new THREE.Mesh(
+        new THREE.TubeGeometry(curve, 24, 0.0085, 6, false),
+        new THREE.MeshStandardMaterial({
+          color: link.color,
+          emissive: link.color,
+          emissiveIntensity: 0.72,
+          roughness: 0.25,
+        }),
+      );
+      group.add(tube);
+
+      const bead = new THREE.Mesh(
+        new THREE.SphereGeometry(0.02, 8, 8),
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          emissive: link.color,
+          emissiveIntensity: 1.5,
+        }),
+      );
+      bead.position.copy(curve.getPoint(0.25));
+      group.add(bead);
+      this.schemaPulses.push({
+        mesh: bead,
+        curve,
+        speed: 0.28 + (idx % 3) * 0.06,
+        offset: idx * 0.19,
+      });
+    });
+
+    this.tagInteractable(group, 'schema', 'Maqueta BD · Tablas y relaciones (PK/FK)');
+    this.scene.add(group);
+  }
+
   public highlightRoom(roomId?: number): void {
     this.activeRoomId = roomId ?? 4;
     this.roomMeshes.forEach((meshes, id) => {
@@ -1254,6 +1564,7 @@ export class NoirOfficeScene {
       | 'corkboard'
       | 'cabinet'
       | 'museum'
+      | 'schema'
       | 'notebook'
       | 'postit'
       | 'folder'
@@ -1316,6 +1627,7 @@ export class NoirOfficeScene {
         | 'corkboard'
         | 'cabinet'
         | 'museum'
+        | 'schema'
         | 'notebook'
         | 'postit'
         | 'folder'
@@ -1418,10 +1730,14 @@ export class NoirOfficeScene {
       this.screenMat.emissiveIntensity = 0.62 + this.screenPulse * 0.28;
     }
 
-    // Animate rain & subtle jade jaguar rotation unless reducedMotion
+    // Animate rain, jade jaguar rotation & 3D schema FK data-pulse beads unless reducedMotion
     if (!this.reducedMotion) {
       if (this.jadeSculpture) {
         this.jadeSculpture.rotation.y += 0.014;
+      }
+      for (const pulse of this.schemaPulses) {
+        const t = (elapsedSec * pulse.speed + pulse.offset) % 1;
+        pulse.mesh.position.copy(pulse.curve.getPoint(t));
       }
       if (this.rainDrops && this.rainPositions) {
         const pos = this.rainPositions;

@@ -130,6 +130,8 @@ export interface PlayerProgress {
   queryHistory: QueryHistoryItem[];
   /** Physical printouts collected from the 3D printer and stored in the 3D briefcase. */
   portfolioPrintouts: SavedPrintout[];
+  /** Best score earned per level (0..100, reduced by hints unlocked). */
+  levelScores: Record<string, number>;
   noirBwMode: boolean;
   musicTrack: MusicTrackId;
   musicVolume: number;

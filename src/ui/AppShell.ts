@@ -1,7 +1,15 @@
 import { createSqlEngine, type SqlEngine } from '../db/engine';
 import { MySqlCompatError, type QueryResult } from '../db/mysql';
 import { CHAPTER_1_EPILOGUE, CHAPTER_1_LEVELS } from '../game/levels/chapter1';
-import { loadProgress, resetProgress, saveProgress, todayIsoDate } from '../game/storage';
+import {
+  calculateLevelScore,
+  getTotalScore,
+  HINT_PENALTIES,
+  loadProgress,
+  resetProgress,
+  saveProgress,
+  todayIsoDate,
+} from '../game/storage';
 import type {
   LevelDefinition,
   MusicTrackId,
@@ -14,6 +22,7 @@ import { MUSIC_TRACKS } from '../scene/audio';
 import { SqlEditorPanel } from './EditorPanel';
 import { renderSimulatedWidget } from './InteractiveWidgets';
 import { renderMasteryModal } from './MasteryModal';
+import { renderSqlEncyclopedia } from './SqlEncyclopediaModal';
 
 const SUSPECT_NAMES = [
   'Ana Robles',
@@ -74,7 +83,8 @@ export interface AppShellCallbacks {
       | 'window'
       | 'corkboard'
       | 'cabinet'
-      | 'museum',
+      | 'museum'
+      | 'schema',
   ) => void;
   onPrintRequested?: () => void;
   onPrintCollected?: () => void;
@@ -94,6 +104,7 @@ export class AppShell {
   private callbacks: AppShellCallbacks;
 
   private progressPillEl!: HTMLElement;
+  private scorePillEl!: HTMLElement;
   private storyMountEl!: HTMLElement;
   private feedbackEl!: HTMLElement;
   private resultsEl!: HTMLElement;
@@ -131,12 +142,15 @@ export class AppShell {
           </div>
           <div class="topbar-actions">
             <button class="progress-pill" id="progress-pill" type="button" title="Abrir Expediente de Casos (Cap. 0–6)" style="cursor:pointer;">📂 0 / ${this.levels.length}</button>
+            <span class="progress-pill" id="score-pill" title="Puntaje total (100 pts por nivel; cada pista resta puntos; la Enciclopedia SQL es gratuita)">🏆 ${getTotalScore(this.progress)} pts</span>
             <button class="btn btn-amber" id="btn-notebook" type="button" aria-pressed="false">📓 Asomarse a la libreta</button>
+            <button class="btn btn-primary" id="btn-encyclopedia" type="button" title="Enciclopedia y asistente SQL gratuita (0 pts de penalización)">📚 Enciclopedia</button>
+            <button class="btn" id="btn-schema-diorama" type="button" title="Segunda maqueta 3D física: las 5 tablas y sus relaciones FK">🗄️ Maqueta BD</button>
             <button class="btn" id="btn-window" type="button" title="Asomarse por la ventana a la calle noir">🪟 Ventana</button>
             <button class="btn" id="btn-printer" type="button" title="Ir a la Impresora 3D física">🖨️ Impresora</button>
             <button class="btn" id="btn-briefcase" type="button" title="Abrir Portafolio 3D de copias guardadas">💼 Portafolio (${this.progress.portfolioPrintouts.length})</button>
             <button class="btn" id="btn-toggle-3d" type="button">Oficina 3D</button>
-            <button class="btn btn-primary" id="btn-mastery" type="button">Dominio / Examen</button>
+            <button class="btn" id="btn-mastery" type="button">Dominio / Examen</button>
             <button class="btn" id="btn-archivero" type="button">Archivero</button>
             <button class="btn" id="btn-tablero" type="button">Tablero</button>
             <button class="btn" id="btn-mute" type="button" aria-pressed="${this.progress.muted}">${this.progress.muted ? '🔇 Silencio' : '🔊 Música'}</button>
@@ -183,12 +197,13 @@ export class AppShell {
       <div class="scene-hud-bar" id="scene-hud-bar" style="display:none;" aria-label="Controles de cámara 3D">
         <button class="btn" data-cam="overview" type="button">Vista general</button>
         <button class="btn btn-primary" data-cam="computer" type="button">Computadora (SQL)</button>
+        <button class="btn" data-cam="schema" type="button">🗄️ Maqueta BD (FK)</button>
+        <button class="btn" data-cam="museum" type="button">🏛️ Maqueta Museo</button>
         <button class="btn" data-cam="printer" type="button">🖨️ Impresora</button>
         <button class="btn" data-cam="briefcase" type="button">💼 Portafolio</button>
         <button class="btn" data-cam="window" type="button">🪟 Ventana</button>
         <button class="btn" data-cam="corkboard" type="button">Tablero</button>
         <button class="btn" data-cam="cabinet" type="button">Archivero</button>
-        <button class="btn" data-cam="museum" type="button">Maqueta Museo</button>
       </div>
 
       <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title">
@@ -203,6 +218,7 @@ export class AppShell {
     `;
 
     this.progressPillEl = this.root.querySelector('#progress-pill')!;
+    this.scorePillEl = this.root.querySelector('#score-pill')!;
     this.storyMountEl = this.root.querySelector('#story-mount')!;
     this.feedbackEl = this.root.querySelector('#feedback-banner')!;
     this.resultsEl = this.root.querySelector('#results-wrap')!;
@@ -223,6 +239,8 @@ export class AppShell {
 
     document.body.classList.toggle('noir-bw-mode', Boolean(this.progress.noirBwMode));
 
+    this.root.querySelector('#btn-encyclopedia')!.addEventListener('click', () => this.openEncyclopedia());
+    this.root.querySelector('#btn-schema-diorama')!.addEventListener('click', () => this.setSchemaDioramaView(true));
     this.root.querySelector('#btn-settings')!.addEventListener('click', () => this.openSettings());
     this.root.querySelector('#btn-window')!.addEventListener('click', () => this.setWindowView(true));
     this.root.querySelector('#btn-printer')!.addEventListener('click', () => this.openPrinterTray());
@@ -276,7 +294,8 @@ export class AppShell {
           | 'window'
           | 'corkboard'
           | 'cabinet'
-          | 'museum';
+          | 'museum'
+          | 'schema';
         this.callbacks.onFocusCamera?.(cam);
         if (cam === 'computer') this.setOfficeView(false);
         if (cam === 'printer') this.openPrinterTray();
@@ -287,6 +306,26 @@ export class AppShell {
     });
 
     this.loadLevel(this.progress.currentLevelId);
+  }
+
+  public setSchemaDioramaView(open: boolean): void {
+    const shellEl = this.root.querySelector('#app-shell-root');
+    const hudBar = this.root.querySelector('#scene-hud-bar') as HTMLElement | null;
+    const toggleBtn = this.root.querySelector('#btn-toggle-3d') as HTMLButtonElement | null;
+    if (!shellEl || !hudBar || !toggleBtn) return;
+
+    shellEl.classList.remove('notebook-reading');
+    this.storyMountEl.classList.add('collapsed');
+    shellEl.classList.toggle('office-view', open);
+    hudBar.style.display = open ? 'flex' : 'none';
+    toggleBtn.textContent = open ? 'Volver al Editor SQL' : 'Oficina 3D';
+    this.callbacks.onFocusCamera?.(open ? 'schema' : 'computer');
+  }
+
+  public openEncyclopedia(): void {
+    this.modalTitleEl.textContent = '📚 Enciclopedia y Asistente SQL (Consulta gratuita)';
+    renderSqlEncyclopedia(this.modalBodyEl);
+    this.modalBackdropEl.classList.add('open');
   }
 
   public setWindowView(open: boolean): void {
@@ -459,12 +498,12 @@ export class AppShell {
         level,
         {
           onSolved: (msg) => {
-            this.markLevelCompleted(level);
+            const earned = this.markLevelCompleted(level);
             this.nextBtnEl.style.display = 'inline-block';
             const banner = document.createElement('div');
             banner.className = 'feedback-banner visible ok';
             banner.style.marginTop = '10px';
-            banner.textContent = `${msg} Evidencia añadida al tablero: «${level.evidence.title}».`;
+            banner.textContent = `${msg} (+${earned} pts) Evidencia añadida al tablero: «${level.evidence.title}».`;
             simHost.querySelector('.feedback-banner')?.remove();
             simHost.appendChild(banner);
           },
@@ -547,10 +586,10 @@ export class AppShell {
 
     const outcome = validateLevelExecution(level, this.playerEngine, this.refEngine, result);
     if (outcome.ok) {
-      this.markLevelCompleted(level);
+      const earned = this.markLevelCompleted(level);
       this.showFeedback(
         'ok',
-        `${outcome.feedback} Evidencia añadida al tablero: «${level.evidence.title}».`,
+        `${outcome.feedback} (+${earned} pts · Total: ${getTotalScore(this.progress)} pts) Evidencia añadida: «${level.evidence.title}».`,
       );
       this.nextBtnEl.style.display = 'inline-block';
       if (level.id === '10') {
@@ -563,14 +602,21 @@ export class AppShell {
     }
   }
 
-  private markLevelCompleted(level: LevelDefinition): void {
+  private markLevelCompleted(level: LevelDefinition): number {
     const isNew = !this.progress.completedLevels.includes(level.id);
     if (isNew) {
       this.progress.completedLevels.push(level.id);
     }
 
-    // Track mastery if solved without unlocking hints
+    // Score depends on how many progressive hints were unlocked (Encyclopedia is always free)
     const hintsUsed = this.progress.unlockedHints[level.id] ?? 0;
+    const earned = calculateLevelScore(hintsUsed);
+    if (!this.progress.levelScores) {
+      this.progress.levelScores = {};
+    }
+    this.progress.levelScores[level.id] = Math.max(this.progress.levelScores[level.id] ?? 0, earned);
+
+    // Track mastery if solved without unlocking hints
     if (hintsUsed === 0) {
       const today = todayIsoDate();
       const dates = this.progress.masteryDates[level.concept] ?? [];
@@ -586,6 +632,7 @@ export class AppShell {
     if (isNew) {
       this.callbacks.onEvidenceUnlocked?.(level, this.progress.completedLevels.length);
     }
+    return earned;
   }
 
   private goToNextLevel(): void {
@@ -599,6 +646,7 @@ export class AppShell {
 
   private updateProgressPill(): void {
     this.progressPillEl.textContent = `📂 ${this.progress.completedLevels.length} / ${this.levels.length} resueltos`;
+    this.scorePillEl.textContent = `🏆 ${getTotalScore(this.progress)} pts`;
   }
 
   private renderLevelStrip(): void {
@@ -619,16 +667,20 @@ export class AppShell {
       ? `<div class="tsql-note"><strong>En SQL Server (T-SQL):</strong> ${escapeHtml(level.tsqlNote)}</div>`
       : '';
 
+    const potentialScore = calculateLevelScore(hintsShown);
+    const nextPenalty = HINT_PENALTIES[hintsShown] ?? 0;
+
     const hintsListHtml = level.hints
       .slice(0, hintsShown)
       .map(
-        (h, i) => `<div class="hint-card"><strong>Pista ${i + 1}:</strong> ${escapeHtml(h)}</div>`,
+        (h, i) =>
+          `<div class="hint-card"><strong>Pista ${i + 1} (-${HINT_PENALTIES[i] ?? 25} pts):</strong> ${escapeHtml(h)}</div>`,
       )
       .join('');
 
     const hintBtnHtml =
       hintsShown < 3
-        ? `<button type="button" class="btn btn-amber" id="btn-unlock-hint">Mostrar pista ${hintsShown + 1} de 3</button>`
+        ? `<button type="button" class="btn btn-amber" id="btn-unlock-hint">Desbloquear pista ${hintsShown + 1}/3 (-${nextPenalty} pts)</button>`
         : '<span style="font-size:0.8rem; color:var(--text-muted);">Has desbloqueado las 3 pistas de este nivel.</span>';
 
     this.storyMountEl.innerHTML = `
@@ -646,7 +698,7 @@ export class AppShell {
           <span class="level-tag">Capítulo ${level.chapter} · ${escapeHtml(level.code)} · ${escapeHtml(level.concept)}</span>
           <h2 class="level-title">${escapeHtml(level.title)}</h2>
         </div>
-        ${isCompleted ? '<span class="progress-pill">Completado</span>' : ''}
+        ${isCompleted ? `<span class="progress-pill">✓ ${this.progress.levelScores?.[level.id] ?? potentialScore} pts</span>` : `<span class="progress-pill" style="opacity:0.9;">🏆 ${potentialScore}/100 pts</span>`}
       </div>
 
       ${level.simulated ? '<span class="sim-badge">Nivel simulado (sin servidor real)</span>' : ''}
@@ -671,9 +723,15 @@ export class AppShell {
       ${tsqlHtml}
 
       <div class="hints-area">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <strong style="font-size:0.85rem; color:var(--amber);">Pistas progresivas</strong>
-          ${hintBtnHtml}
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
+          <div>
+            <strong style="font-size:0.85rem; color:var(--amber);">Pistas progresivas</strong>
+            <div style="font-size:0.75rem; color:var(--text-muted);">Valor actual del nivel: <strong>${potentialScore}/100 pts</strong></div>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary" id="nb-open-encyclopedia" style="padding:5px 9px; font-size:0.76rem;" title="Consulta gratuita sin perder puntos">📚 Enciclopedia (0 pts)</button>
+            ${hintBtnHtml}
+          </div>
         </div>
         ${hintsListHtml}
       </div>
@@ -690,6 +748,9 @@ export class AppShell {
     });
     this.storyMountEl.querySelector('#nb-back-pc')?.addEventListener('click', () => {
       this.toggleNotebook(false);
+    });
+    this.storyMountEl.querySelector('#nb-open-encyclopedia')?.addEventListener('click', () => {
+      this.openEncyclopedia();
     });
 
     const unlockHintBtn = this.storyMountEl.querySelector('#btn-unlock-hint');
@@ -731,12 +792,13 @@ export class AppShell {
     rack.innerHTML = level.hints
       .map((hint, idx) => {
         const isUnlocked = idx < unlocked;
+        const penalty = HINT_PENALTIES[idx] ?? 25;
         const body = isUnlocked
           ? escapeHtml(hint)
-          : 'Haz clic para despegar esta pista del monitor.';
+          : `Despegar cuesta -${penalty} pts. (La 📚 Enciclopedia es gratis)`;
         return `
           <button type="button" class="postit-note postit-${idx} ${isUnlocked ? '' : 'locked'}" data-postit="${idx}">
-            <strong>📌 Post-it · Pista ${idx + 1}</strong>
+            <strong>📌 Pista ${idx + 1} ${isUnlocked ? `(aplicado -${penalty} pts)` : `(-${penalty} pts)`}</strong>
             <span>${body}</span>
           </button>
         `;
