@@ -97,9 +97,17 @@ async function bootstrap(): Promise<void> {
         } else if (target === 'cabinet') {
           shell.openArchivero();
         } else if (target === 'museum') {
-          scene3d?.focusCamera('museum');
+          shell.setMuseumDioramaView(true);
         } else if (target === 'schema') {
           shell.setSchemaDioramaView(true);
+        } else if (target === 'encyclopedia') {
+          shell.openEncyclopedia();
+        } else if (target === 'radio') {
+          shell.openSettings();
+        } else if (target === 'mastery') {
+          shell.openMastery();
+        } else if (target === 'about') {
+          shell.openAcerca();
         }
       },
       onHoverLabel: (label) => {
@@ -119,7 +127,7 @@ async function bootstrap(): Promise<void> {
   );
 
   scene3d.init();
-  scene3d.focusCamera('computer');
+  shell.setOfficeView(true);
   scene3d.setEvidenceCount(progress.completedLevels.length);
   scene3d.highlightRoom(shell.getCurrentLevel().evidence.roomId);
 }

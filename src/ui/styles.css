@@ -51,55 +51,66 @@ body {
   pointer-events: auto;
 }
 
-/* Top bar */
-.topbar {
+/* Minimal floating diegetic corners (replaces topbar for 100% physical 3D navigation) */
+.floating-nav-corner {
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  z-index: 30;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 18px;
-  background: rgba(8, 12, 19, 0.92);
-  border-bottom: 1px solid var(--border);
-  backdrop-filter: blur(8px);
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.brand-badge {
-  width: 30px;
-  height: 30px;
-  border-radius: 7px;
-  background: linear-gradient(135deg, var(--jade), #1c8f68);
-  color: #06130f;
-  display: grid;
-  place-items: center;
-  font-weight: 900;
-  font-size: 0.95rem;
-}
-
-.brand h1 {
-  margin: 0;
-  font-size: 1.05rem;
-  letter-spacing: 0.01em;
-  color: var(--text);
-}
-
-.brand small {
-  display: block;
-  font-size: 0.75rem;
-  color: var(--text-muted);
-}
-
-.topbar-actions {
-  display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  pointer-events: none;
+}
+
+.floating-nav-corner > * {
+  pointer-events: auto;
+}
+
+.floating-back-btn {
+  background: rgba(10, 16, 25, 0.84);
+  border: 1px solid rgba(246, 196, 83, 0.55);
+  color: var(--amber);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+}
+
+.floating-back-btn:hover {
+  background: rgba(24, 34, 50, 0.94);
+  border-color: var(--amber);
+}
+
+.floating-hint-pill {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(8, 13, 21, 0.68);
+  border: 1px solid rgba(125, 211, 252, 0.28);
+  color: rgba(226, 236, 248, 0.88);
+  font-size: 0.78rem;
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+
+.floating-status-corner {
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.floating-status-corner .progress-pill {
+  background: rgba(10, 26, 22, 0.82);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+}
+
+@media (max-width: 700px) {
+  .floating-hint-pill {
+    display: none !important;
+  }
 }
 
 .progress-pill {

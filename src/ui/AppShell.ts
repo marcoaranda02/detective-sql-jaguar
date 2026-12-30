@@ -132,32 +132,15 @@ export class AppShell {
 
     this.root.innerHTML = `
       <div class="app-shell" id="app-shell-root">
-        <header class="topbar">
-          <div class="brand">
-            <div class="brand-badge" aria-hidden="true">SQL</div>
-            <div>
-              <h1>Detective SQL: El Jaguar de Jade</h1>
-              <small>Puerto Bruma · 14 de marzo de 2026 · Sintaxis MySQL</small>
-            </div>
-          </div>
-          <div class="topbar-actions">
-            <button class="progress-pill" id="progress-pill" type="button" title="Abrir Expediente de Casos (Cap. 0–6)" style="cursor:pointer;">📂 0 / ${this.levels.length}</button>
-            <span class="progress-pill" id="score-pill" title="Puntaje total (100 pts por nivel; cada pista resta puntos; la Enciclopedia SQL es gratuita)">🏆 ${getTotalScore(this.progress)} pts</span>
-            <button class="btn btn-amber" id="btn-notebook" type="button" aria-pressed="false">📓 Asomarse a la libreta</button>
-            <button class="btn btn-primary" id="btn-encyclopedia" type="button" title="Enciclopedia y asistente SQL gratuita (0 pts de penalización)">📚 Enciclopedia</button>
-            <button class="btn" id="btn-schema-diorama" type="button" title="Segunda maqueta 3D física: las 5 tablas y sus relaciones FK">🗄️ Maqueta BD</button>
-            <button class="btn" id="btn-window" type="button" title="Asomarse por la ventana a la calle noir">🪟 Ventana</button>
-            <button class="btn" id="btn-printer" type="button" title="Ir a la Impresora 3D física">🖨️ Impresora</button>
-            <button class="btn" id="btn-briefcase" type="button" title="Abrir Portafolio 3D de copias guardadas">💼 Portafolio (${this.progress.portfolioPrintouts.length})</button>
-            <button class="btn" id="btn-toggle-3d" type="button">Oficina 3D</button>
-            <button class="btn" id="btn-mastery" type="button">Dominio / Examen</button>
-            <button class="btn" id="btn-archivero" type="button">Archivero</button>
-            <button class="btn" id="btn-tablero" type="button">Tablero</button>
-            <button class="btn" id="btn-mute" type="button" aria-pressed="${this.progress.muted}">${this.progress.muted ? '🔇 Silencio' : '🔊 Música'}</button>
-            <button class="btn" id="btn-settings" type="button" title="Modo Noir Blanco y Negro, pistas musicales y accesibilidad">⚙️ Ajustes</button>
-            <button class="btn" id="btn-acerca" type="button">Acerca de</button>
-          </div>
-        </header>
+        <div class="floating-nav-corner" aria-label="Navegación física">
+          <button class="btn floating-back-btn" id="btn-back-office" type="button" style="display:none;" title="Alejar cámara para ver toda la oficina 3D (Esc)">← Oficina (Esc)</button>
+          <span class="floating-hint-pill" id="office-drag-hint">🖱️ Clic en cualquier objeto 3D · Arrastra para mirar la oficina</span>
+        </div>
+
+        <div class="floating-status-corner" aria-label="Estado del caso">
+          <button class="progress-pill" id="progress-pill" type="button" title="Abrir Expediente de Casos (Cap. 0–6)" style="cursor:pointer;">📂 0 / ${this.levels.length}</button>
+          <span class="progress-pill" id="score-pill" title="Puntaje total (100 pts por nivel; pistas restan puntos; Manual SQL es gratis)">🏆 ${getTotalScore(this.progress)} pts</span>
+        </div>
 
         <main class="workspace">
           <section class="panel notebook-panel collapsed" id="story-mount" aria-label="Libreta del detective"></section>
@@ -184,7 +167,7 @@ export class AppShell {
             <div id="sim-widget-host" style="display:none;"></div>
             <div class="ide-statusbar" aria-hidden="true">
               <span>SYS: SQL-WASM</span>
-              <span>ENTER=RUN · [HIST]=HISTORIAL</span>
+              <span>ENTER=RUN · ESC=OFICINA</span>
               <span>CRT: 60Hz</span>
             </div>
           </section>
@@ -194,17 +177,6 @@ export class AppShell {
       </div>
 
       <div class="scene-hover-tip" id="scene-hover-tip" aria-live="polite"></div>
-      <div class="scene-hud-bar" id="scene-hud-bar" style="display:none;" aria-label="Controles de cámara 3D">
-        <button class="btn" data-cam="overview" type="button">Vista general</button>
-        <button class="btn btn-primary" data-cam="computer" type="button">Computadora (SQL)</button>
-        <button class="btn" data-cam="schema" type="button">🗄️ Maqueta BD (FK)</button>
-        <button class="btn" data-cam="museum" type="button">🏛️ Maqueta Museo</button>
-        <button class="btn" data-cam="printer" type="button">🖨️ Impresora</button>
-        <button class="btn" data-cam="briefcase" type="button">💼 Portafolio</button>
-        <button class="btn" data-cam="window" type="button">🪟 Ventana</button>
-        <button class="btn" data-cam="corkboard" type="button">Tablero</button>
-        <button class="btn" data-cam="cabinet" type="button">Archivero</button>
-      </div>
 
       <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title">
         <div class="modal-card">
@@ -236,19 +208,10 @@ export class AppShell {
     this.root.querySelector('#btn-print-last')!.addEventListener('click', () => this.printLatestQuery());
     this.nextBtnEl.addEventListener('click', () => this.goToNextLevel());
     this.progressPillEl.addEventListener('click', () => this.openCaseFolder());
+    this.root.querySelector('#btn-back-office')!.addEventListener('click', () => this.setOfficeView(true));
 
     document.body.classList.toggle('noir-bw-mode', Boolean(this.progress.noirBwMode));
 
-    this.root.querySelector('#btn-encyclopedia')!.addEventListener('click', () => this.openEncyclopedia());
-    this.root.querySelector('#btn-schema-diorama')!.addEventListener('click', () => this.setSchemaDioramaView(true));
-    this.root.querySelector('#btn-settings')!.addEventListener('click', () => this.openSettings());
-    this.root.querySelector('#btn-window')!.addEventListener('click', () => this.setWindowView(true));
-    this.root.querySelector('#btn-printer')!.addEventListener('click', () => this.openPrinterTray());
-    this.root.querySelector('#btn-briefcase')!.addEventListener('click', () => this.openBriefcase());
-    this.root.querySelector('#btn-mastery')!.addEventListener('click', () => this.openMastery());
-    this.root.querySelector('#btn-archivero')!.addEventListener('click', () => this.openArchivero());
-    this.root.querySelector('#btn-tablero')!.addEventListener('click', () => this.openTablero());
-    this.root.querySelector('#btn-acerca')!.addEventListener('click', () => this.openAcerca());
     this.root.querySelector('#btn-close-modal')!.addEventListener('click', () => this.closeModal());
     this.modalBackdropEl.addEventListener('click', (e) => {
       if (e.target === this.modalBackdropEl) this.closeModal();
@@ -259,67 +222,42 @@ export class AppShell {
           this.closeModal();
         } else if (this.root.querySelector('#app-shell-root')?.classList.contains('notebook-reading')) {
           this.toggleNotebook(false);
-        } else if (this.root.querySelector('#app-shell-root')?.classList.contains('office-view')) {
-          this.setOfficeView(false);
+        } else {
+          this.setOfficeView(true);
         }
       }
-    });
-
-    const notebookBtn = this.root.querySelector('#btn-notebook') as HTMLButtonElement;
-    notebookBtn.addEventListener('click', () => this.toggleNotebook());
-
-    const toggle3dBtn = this.root.querySelector('#btn-toggle-3d') as HTMLButtonElement;
-    toggle3dBtn.addEventListener('click', () => {
-      const shellEl = this.root.querySelector('#app-shell-root')!;
-      const isOffice = !shellEl.classList.contains('office-view');
-      this.setOfficeView(isOffice);
-    });
-
-    const muteBtn = this.root.querySelector('#btn-mute') as HTMLButtonElement;
-    muteBtn.addEventListener('click', () => {
-      this.progress.muted = !this.progress.muted;
-      saveProgress(this.progress);
-      muteBtn.setAttribute('aria-pressed', String(this.progress.muted));
-      muteBtn.textContent = this.progress.muted ? '🔇 Silencio' : '🔊 Música';
-      this.callbacks.onMuteChanged?.(this.progress.muted);
-    });
-
-    this.root.querySelectorAll<HTMLButtonElement>('#scene-hud-bar [data-cam]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const cam = btn.dataset.cam as
-          | 'overview'
-          | 'computer'
-          | 'printer'
-          | 'briefcase'
-          | 'window'
-          | 'corkboard'
-          | 'cabinet'
-          | 'museum'
-          | 'schema';
-        this.callbacks.onFocusCamera?.(cam);
-        if (cam === 'computer') this.setOfficeView(false);
-        if (cam === 'printer') this.openPrinterTray();
-        if (cam === 'briefcase') this.openBriefcase();
-        if (cam === 'corkboard') this.openTablero();
-        if (cam === 'cabinet') this.openArchivero();
-      });
     });
 
     this.loadLevel(this.progress.currentLevelId);
   }
 
+  private updateFloatingNav(inOverview: boolean): void {
+    const backBtn = this.root.querySelector('#btn-back-office') as HTMLElement | null;
+    const hintPill = this.root.querySelector('#office-drag-hint') as HTMLElement | null;
+    if (backBtn) backBtn.style.display = inOverview ? 'none' : 'inline-flex';
+    if (hintPill) hintPill.style.display = inOverview ? 'inline-flex' : 'none';
+  }
+
   public setSchemaDioramaView(open: boolean): void {
     const shellEl = this.root.querySelector('#app-shell-root');
-    const hudBar = this.root.querySelector('#scene-hud-bar') as HTMLElement | null;
-    const toggleBtn = this.root.querySelector('#btn-toggle-3d') as HTMLButtonElement | null;
-    if (!shellEl || !hudBar || !toggleBtn) return;
+    if (!shellEl) return;
 
     shellEl.classList.remove('notebook-reading');
     this.storyMountEl.classList.add('collapsed');
     shellEl.classList.toggle('office-view', open);
-    hudBar.style.display = open ? 'flex' : 'none';
-    toggleBtn.textContent = open ? 'Volver al Editor SQL' : 'Oficina 3D';
-    this.callbacks.onFocusCamera?.(open ? 'schema' : 'computer');
+    this.updateFloatingNav(!open);
+    this.callbacks.onFocusCamera?.(open ? 'schema' : 'overview');
+  }
+
+  public setMuseumDioramaView(open: boolean): void {
+    const shellEl = this.root.querySelector('#app-shell-root');
+    if (!shellEl) return;
+
+    shellEl.classList.remove('notebook-reading');
+    this.storyMountEl.classList.add('collapsed');
+    shellEl.classList.toggle('office-view', open);
+    this.updateFloatingNav(!open);
+    this.callbacks.onFocusCamera?.(open ? 'museum' : 'overview');
   }
 
   public openEncyclopedia(): void {
@@ -330,16 +268,13 @@ export class AppShell {
 
   public setWindowView(open: boolean): void {
     const shellEl = this.root.querySelector('#app-shell-root');
-    const hudBar = this.root.querySelector('#scene-hud-bar') as HTMLElement | null;
-    const toggleBtn = this.root.querySelector('#btn-toggle-3d') as HTMLButtonElement | null;
-    if (!shellEl || !hudBar || !toggleBtn) return;
+    if (!shellEl) return;
 
     shellEl.classList.remove('notebook-reading');
     this.storyMountEl.classList.add('collapsed');
     shellEl.classList.toggle('office-view', open);
-    hudBar.style.display = open ? 'flex' : 'none';
-    toggleBtn.textContent = open ? 'Volver al Editor SQL' : 'Oficina 3D';
-    this.callbacks.onFocusCamera?.(open ? 'window' : 'computer');
+    this.updateFloatingNav(!open);
+    this.callbacks.onFocusCamera?.(open ? 'window' : 'overview');
   }
 
   public getProgress(): PlayerProgress {
@@ -349,21 +284,18 @@ export class AppShell {
   public toggleNotebook(forceOpen?: boolean): void {
     const nb = this.storyMountEl;
     const shellEl = this.root.querySelector('#app-shell-root');
-    const btn = this.root.querySelector('#btn-notebook') as HTMLButtonElement | null;
-    if (!nb || !btn || !shellEl) return;
+    if (!nb || !shellEl) return;
 
     const shouldOpen = forceOpen !== undefined ? forceOpen : nb.classList.contains('collapsed');
     nb.classList.toggle('collapsed', !shouldOpen);
     shellEl.classList.toggle('notebook-reading', shouldOpen);
-    btn.setAttribute('aria-pressed', String(shouldOpen));
-    btn.textContent = shouldOpen ? '💻 Volver a la PC' : '📓 Asomarse a la libreta';
 
     if (shouldOpen) {
       shellEl.classList.remove('office-view');
-      const hudBar = this.root.querySelector('#scene-hud-bar') as HTMLElement | null;
-      if (hudBar) hudBar.style.display = 'none';
+      this.updateFloatingNav(false);
       this.callbacks.onFocusCamera?.('notebook');
     } else {
+      this.updateFloatingNav(false);
       this.callbacks.onFocusCamera?.('computer');
       this.editor?.focus();
     }
@@ -425,28 +357,29 @@ export class AppShell {
     const leftAvail = Math.max(210, Math.round(rect.left - 34));
     notebookEl.style.position = 'fixed';
     notebookEl.style.left = '14px';
-    notebookEl.style.top = `${Math.max(106, Math.round(rect.top))}px`;
+    notebookEl.style.top = `${Math.max(58, Math.round(rect.top))}px`;
     notebookEl.style.width = `${Math.min(300, leftAvail)}px`;
-    notebookEl.style.maxHeight = `${Math.max(260, Math.round(window.innerHeight - Math.max(106, rect.top) - 16))}px`;
+    notebookEl.style.maxHeight = `${Math.max(260, Math.round(window.innerHeight - Math.max(58, rect.top) - 16))}px`;
 
     // Sticky Post-its hugging the right edge of the CRT monitor bezel
     const rightX = Math.round(rect.left + rect.width + 24);
     const rightAvail = Math.max(165, Math.round(window.innerWidth - rightX - 14));
     postitsEl.style.position = 'fixed';
     postitsEl.style.left = `${rightX}px`;
-    postitsEl.style.top = `${Math.max(106, Math.round(rect.top))}px`;
+    postitsEl.style.top = `${Math.max(58, Math.round(rect.top))}px`;
     postitsEl.style.width = `${Math.min(220, rightAvail)}px`;
   }
 
   public setOfficeView(officeMode: boolean): void {
     const shellEl = this.root.querySelector('#app-shell-root');
-    const hudBar = this.root.querySelector('#scene-hud-bar') as HTMLElement | null;
-    const toggleBtn = this.root.querySelector('#btn-toggle-3d') as HTMLButtonElement | null;
-    if (!shellEl || !hudBar || !toggleBtn) return;
+    if (!shellEl) return;
 
+    if (officeMode) {
+      shellEl.classList.remove('notebook-reading');
+      this.storyMountEl.classList.add('collapsed');
+    }
     shellEl.classList.toggle('office-view', officeMode);
-    hudBar.style.display = officeMode ? 'flex' : 'none';
-    toggleBtn.textContent = officeMode ? 'Volver al Editor SQL' : 'Oficina 3D';
+    this.updateFloatingNav(officeMode);
     this.callbacks.onFocusCamera?.(officeMode ? 'overview' : 'computer');
   }
 

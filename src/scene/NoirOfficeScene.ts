@@ -34,7 +34,11 @@ export interface NoirSceneCallbacks {
       | 'folder'
       | 'printer'
       | 'briefcase'
-      | 'window',
+      | 'window'
+      | 'encyclopedia'
+      | 'radio'
+      | 'mastery'
+      | 'about',
   ) => void;
   onHoverLabel?: (label: string | null) => void;
   onKeyTyped?: () => void;
@@ -43,7 +47,7 @@ export interface NoirSceneCallbacks {
 }
 
 const CAMERA_PRESETS: Record<CameraFocus, { pos: [number, number, number]; look: [number, number, number] }> = {
-  overview: { pos: [0.1, 2.35, 5.15], look: [0.0, 1.32, -0.35] },
+  overview: { pos: [0.0, 2.48, 5.55], look: [0.0, 1.28, -0.25] },
   computer: { pos: [-0.38, 1.66, 2.12], look: [-0.38, 1.46, 0.14] },
   notebook: { pos: [-1.14, 1.84, 1.04], look: [-1.14, 1.04, 0.54] },
   printer: { pos: [-1.42, 1.85, 1.02], look: [-2.55, 1.24, -0.35] },
@@ -142,6 +146,13 @@ export class NoirOfficeScene {
     offset: number;
   }[] = [];
 
+  // Physical overview drag-pan state (look around the office without a topbar)
+  private overviewPanX = 0;
+  private isDraggingPan = false;
+  private dragStartX = 0;
+  private dragStartPanX = 0;
+  private dragMoved = false;
+
   // Window blinds animation & exterior Noir street
   private activeFocus: CameraFocus = 'overview';
   private windowSlats: { mesh: THREE.Mesh; closedY: number; openY: number }[] = [];
@@ -186,6 +197,10 @@ export class NoirOfficeScene {
     this.buildDeskAndLamp();
     this.buildComputer();
     this.buildNotebook();
+    this.buildEncyclopediaBook();
+    this.buildVintageRadio();
+    this.buildMasteryTrophy();
+    this.buildOfficePlaque();
     this.buildMonitorPostIts();
     this.buildPrinter();
     this.buildBriefcase();
@@ -204,6 +219,8 @@ export class NoirOfficeScene {
 
     window.addEventListener('resize', this.handleResize);
     window.addEventListener('keydown', this.handleGlobalKeyDown);
+    this.renderer.domElement.addEventListener('pointerdown', this.handlePointerDown);
+    window.addEventListener('pointerup', this.handlePointerUp);
     this.renderer.domElement.addEventListener('pointermove', this.handlePointerMove);
     this.renderer.domElement.addEventListener('click', this.handleClick);
 
@@ -1553,8 +1570,234 @@ export class NoirOfficeScene {
     this.rainDrops = new THREE.LineSegments(rainGeo, this.rainMat);
     winGroup.add(this.rainDrops);
 
-    this.tagInteractable(winGroup, 'window', 'Ventana · Asomarse a la calle noir');
+    this.tagInteractable(winGroup, 'window', '🪟 Ventana · Asomarse a la calle noir');
     this.scene.add(winGroup);
+  }
+
+  /** Physical 3D leather-bound SQL Encyclopedia book on the front-left desk */
+  private buildEncyclopediaBook(): void {
+    const group = new THREE.Group();
+    group.position.set(-1.62, 1.02, 0.72);
+    group.rotation.y = 0.24;
+
+    const coverMat = new THREE.MeshStandardMaterial({ color: 0x0f4d3a, roughness: 0.55, metalness: 0.12 });
+    const pagesMat = new THREE.MeshStandardMaterial({ color: 0xe6dcc4, roughness: 0.85 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xd4aa55, metalness: 0.72, roughness: 0.3 });
+
+    const pages = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.068, 0.42), pagesMat);
+    pages.position.set(0.01, 0.044, 0);
+    group.add(pages);
+
+    const botCover = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.012, 0.45), coverMat);
+    botCover.position.set(0, 0.006, 0);
+    botCover.castShadow = true;
+    group.add(botCover);
+
+    const topCover = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.012, 0.45), coverMat);
+    topCover.position.set(0, 0.084, 0);
+    topCover.castShadow = true;
+    group.add(topCover);
+
+    const spine = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.09, 0.45), coverMat);
+    spine.position.set(-0.165, 0.045, 0);
+    group.add(spine);
+
+    // Gold bookmark ribbon peeking out
+    const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.005, 0.12), goldMat);
+    ribbon.position.set(0.02, 0.045, 0.25);
+    group.add(ribbon);
+
+    // Embossed gold cover title
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 320;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#0f4d3a';
+      ctx.fillRect(0, 0, 256, 320);
+      ctx.strokeStyle = '#e5bd67';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(14, 14, 228, 292);
+      ctx.fillStyle = '#f6d27a';
+      ctx.font = 'bold 34px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('MANUAL', 128, 115);
+      ctx.fillText('SQL', 128, 160);
+      ctx.font = 'bold 20px monospace';
+      ctx.fillStyle = '#8ef5c6';
+      ctx.fillText('ENCICLOPEDIA', 128, 218);
+      ctx.fillText('GRATIS · 0 PTS', 128, 248);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    const labelPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.32, 0.41),
+      new THREE.MeshBasicMaterial({ map: tex }),
+    );
+    labelPlane.rotation.x = -Math.PI / 2;
+    labelPlane.position.set(0.005, 0.091, 0);
+    group.add(labelPlane);
+
+    this.tagInteractable(group, 'encyclopedia', '📚 Manual SQL · Enciclopedia gratuita (0 pts)');
+    this.scene.add(group);
+  }
+
+  /** Physical 3D 1940s Noir Radio on the back-left desk for Music, B&W Noir & Settings */
+  private buildVintageRadio(): void {
+    const group = new THREE.Group();
+    group.position.set(-1.58, 1.02, -0.32);
+    group.rotation.y = 0.34;
+
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x3a2014, roughness: 0.6 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4aa55, metalness: 0.72, roughness: 0.3 });
+
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.3, 0.24), woodMat);
+    body.position.set(0, 0.15, 0);
+    body.castShadow = true;
+    group.add(body);
+
+    // Brass speaker grille slats
+    for (let i = 0; i < 4; i++) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.014, 0.018), brassMat);
+      slat.position.set(0, 0.235 - i * 0.028, 0.122);
+      group.add(slat);
+    }
+
+    // Glowing amber radio frequency dial
+    const dialCanvas = document.createElement('canvas');
+    dialCanvas.width = 256;
+    dialCanvas.height = 64;
+    const ctx = dialCanvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#2d1c08';
+      ctx.fillRect(0, 0, 256, 64);
+      ctx.strokeStyle = '#f6c453';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(3, 3, 250, 58);
+      ctx.fillStyle = '#ffd573';
+      ctx.font = 'bold 22px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('FM NOIR · AJUSTES', 128, 33);
+    }
+    const dialTex = new THREE.CanvasTexture(dialCanvas);
+    const dial = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.34, 0.075),
+      new THREE.MeshBasicMaterial({ map: dialTex }),
+    );
+    dial.position.set(0, 0.09, 0.122);
+    group.add(dial);
+
+    // Two brass tuning knobs
+    for (const kx of [-0.14, 0.14]) {
+      const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.028, 0.026, 10), brassMat);
+      knob.rotation.x = Math.PI / 2;
+      knob.position.set(kx, 0.038, 0.128);
+      group.add(knob);
+    }
+
+    this.tagInteractable(group, 'radio', '📻 Radio Noir · Música, Blanco y Negro y Ajustes');
+    this.scene.add(group);
+  }
+
+  /** Physical 3D Brass Detective Shield Plaque on desk for Mastery Map & Final Exam */
+  private buildMasteryTrophy(): void {
+    const group = new THREE.Group();
+    group.position.set(0.38, 1.02, -0.44);
+    group.rotation.y = -0.18;
+
+    const baseMat = new THREE.MeshStandardMaterial({ color: 0x1e1612, roughness: 0.65 });
+    const brassMat = new THREE.MeshStandardMaterial({
+      color: 0xd9b15c,
+      emissive: 0x5c4110,
+      emissiveIntensity: 0.35,
+      metalness: 0.78,
+      roughness: 0.25,
+    });
+
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.045, 0.16), baseMat);
+    base.position.set(0, 0.0225, 0);
+    base.castShadow = true;
+    group.add(base);
+
+    const shieldBack = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.26, 0.035), brassMat);
+    shieldBack.position.set(0, 0.17, -0.01);
+    shieldBack.rotation.x = -0.16;
+    shieldBack.castShadow = true;
+    group.add(shieldBack);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#181410';
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = '#f6c453';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(10, 10, 236, 236);
+      ctx.fillStyle = '#f6c453';
+      ctx.font = 'bold 54px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('★', 128, 92);
+      ctx.font = 'bold 28px monospace';
+      ctx.fillStyle = '#4ee1a0';
+      ctx.fillText('DOMINIO', 128, 152);
+      ctx.fillStyle = '#f6d27a';
+      ctx.fillText('& EXAMEN', 128, 194);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    const face = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.24, 0.22),
+      new THREE.MeshBasicMaterial({ map: tex }),
+    );
+    face.position.set(0, 0.172, 0.012);
+    face.rotation.x = -0.16;
+    group.add(face);
+
+    this.tagInteractable(group, 'mastery', '🏆 Placa de Dominio · Mapa de habilidades y Examen');
+    this.scene.add(group);
+  }
+
+  /** Physical 3D Brass Wall Plaque between Corkboard and Window for About / Acerca de */
+  private buildOfficePlaque(): void {
+    const group = new THREE.Group();
+    group.position.set(-0.22, 2.26, -2.44);
+
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xc59a45, metalness: 0.72, roughness: 0.32 });
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.34, 0.04), brassMat);
+    group.add(frame);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 384;
+    canvas.height = 160;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#141923';
+      ctx.fillRect(0, 0, 384, 160);
+      ctx.strokeStyle = '#d4aa55';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(8, 8, 368, 144);
+      ctx.fillStyle = '#f6c453';
+      ctx.font = 'bold 26px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('DETECTIVE SQL', 192, 58);
+      ctx.fillStyle = '#9ec5e6';
+      ctx.font = 'bold 18px monospace';
+      ctx.fillText('PUERTO BRUMA · 2026', 192, 95);
+      ctx.fillStyle = '#4ee1a0';
+      ctx.font = 'bold 17px monospace';
+      ctx.fillText('[ ACERCA DEL JUEGO ]', 192, 130);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    const face = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.7, 0.28),
+      new THREE.MeshBasicMaterial({ map: tex }),
+    );
+    face.position.z = 0.022;
+    group.add(face);
+
+    this.tagInteractable(group, 'about', '🪧 Placa de la Oficina · Acerca de Detective SQL');
+    this.scene.add(group);
   }
 
   private tagInteractable(
@@ -1570,7 +1813,11 @@ export class NoirOfficeScene {
       | 'folder'
       | 'printer'
       | 'briefcase'
-      | 'window',
+      | 'window'
+      | 'encyclopedia'
+      | 'radio'
+      | 'mastery'
+      | 'about',
     label: string,
   ): void {
     root.traverse((obj) => {
@@ -1582,6 +1829,9 @@ export class NoirOfficeScene {
 
   public focusCamera(focus: CameraFocus): void {
     this.activeFocus = focus;
+    if (focus === 'overview') {
+      this.overviewPanX = 0;
+    }
     const preset = CAMERA_PRESETS[focus];
     this.targetPos.set(...preset.pos);
     this.targetLook.set(...preset.look);
@@ -1596,8 +1846,34 @@ export class NoirOfficeScene {
     this.reducedMotion = reduced;
   }
 
+  private handlePointerDown = (e: PointerEvent): void => {
+    if (this.activeFocus !== 'overview') return;
+    this.isDraggingPan = true;
+    this.dragMoved = false;
+    this.dragStartX = e.clientX;
+    this.dragStartPanX = this.overviewPanX;
+  };
+
+  private handlePointerUp = (): void => {
+    this.isDraggingPan = false;
+  };
+
   private handlePointerMove = (e: PointerEvent): void => {
     if (!this.renderer) return;
+
+    if (this.isDraggingPan && this.activeFocus === 'overview') {
+      const dx = e.clientX - this.dragStartX;
+      if (Math.abs(dx) > 5) {
+        this.dragMoved = true;
+      }
+      this.overviewPanX = THREE.MathUtils.clamp(this.dragStartPanX - dx * 0.0045, -1.35, 1.35);
+      const base = CAMERA_PRESETS.overview;
+      this.targetPos.set(base.pos[0] + this.overviewPanX * 0.65, base.pos[1], base.pos[2]);
+      this.targetLook.set(base.look[0] + this.overviewPanX * 1.15, base.look[1], base.look[2]);
+      this.renderer.domElement.style.cursor = 'grabbing';
+      return;
+    }
+
     const rect = this.renderer.domElement.getBoundingClientRect();
     this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -1608,13 +1884,17 @@ export class NoirOfficeScene {
       this.renderer.domElement.style.cursor = 'pointer';
       this.callbacks.onHoverLabel?.(String(hits[0].object.userData.interactLabel));
     } else {
-      this.renderer.domElement.style.cursor = 'default';
+      this.renderer.domElement.style.cursor = this.activeFocus === 'overview' ? 'grab' : 'default';
       this.callbacks.onHoverLabel?.(null);
     }
   };
 
   private handleClick = (e: MouseEvent): void => {
     if (!this.renderer) return;
+    if (this.dragMoved) {
+      this.dragMoved = false;
+      return;
+    }
     const rect = this.renderer.domElement.getBoundingClientRect();
     this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -1633,9 +1913,20 @@ export class NoirOfficeScene {
         | 'folder'
         | 'printer'
         | 'briefcase'
-        | 'window';
+        | 'window'
+        | 'encyclopedia'
+        | 'radio'
+        | 'mastery'
+        | 'about';
       if (target === 'postit' || target === 'folder') {
         this.focusCamera('computer');
+      } else if (
+        target === 'encyclopedia' ||
+        target === 'radio' ||
+        target === 'mastery' ||
+        target === 'about'
+      ) {
+        // Keep current camera framing when opening diegetic desk/wall modals
       } else {
         this.focusCamera(target);
       }
@@ -1813,7 +2104,9 @@ export class NoirOfficeScene {
     if (this.rafId !== null) window.cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this.handleResize);
     window.removeEventListener('keydown', this.handleGlobalKeyDown);
+    window.removeEventListener('pointerup', this.handlePointerUp);
     if (this.renderer) {
+      this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
       this.renderer.domElement.removeEventListener('pointermove', this.handlePointerMove);
       this.renderer.domElement.removeEventListener('click', this.handleClick);
       this.renderer.dispose();
